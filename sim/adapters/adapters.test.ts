@@ -343,6 +343,9 @@ describe('Bundled memory adapter', () => {
     bundled.failNext('files.io');
     expect(await codeOf(bundled.open(archive.file))).toBe('files.io');
     expect(await codeOf(bundled.open('missing.zip'))).toBe('files.not-found');
+    bundled.failOpening(archive.file, 'files.io');
+    expect(await codeOf(bundled.open('other.zip'))).toBe('files.not-found');
+    expect(await codeOf(bundled.open(archive.file))).toBe('files.io');
     bundled.replace(archive.file, new Uint8Array([9]));
     const uri = await bundled.open(archive.file);
     expect(files.externalBytes(uri)).toBe(1);

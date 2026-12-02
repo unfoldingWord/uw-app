@@ -11,6 +11,7 @@ export type BundledHandOff = { offerExternal(external: string, data: Uint8Array)
 
 export type MemoryBundled = Bundled & {
   failNext(code: FailureCode): void;
+  failOpening(file: string, code: FailureCode): void;
   replace(file: string, data: Uint8Array): void;
   opened(): readonly string[];
 };
@@ -26,10 +27,14 @@ export function createMemoryBundled(
   const bytes = new Map(content.bytes);
   const opened: string[] = [];
   let failure: FailureCode | undefined;
+  const failing = new Map<string, FailureCode>();
   return {
     archives: () => content.archives.map((archive) => ({ ...archive })),
     open: async (file) => {
-      const refused = failure;
+      const refused = failure ?? failing.get(file);
+      if (failure === undefined) {
+        failing.delete(file);
+      }
       failure = undefined;
       if (refused !== undefined) {
         throw portError(refused, `the scripted app could not open ${file}`);
@@ -45,6 +50,9 @@ export function createMemoryBundled(
     },
     failNext: (code) => {
       failure = code;
+    },
+    failOpening: (file, code) => {
+      failing.set(file, code);
     },
     replace: (file, data) => {
       bytes.set(file, data.slice());

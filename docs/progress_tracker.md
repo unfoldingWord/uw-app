@@ -3,6 +3,26 @@
 What actually ran, append-only, newest first. Each entry says what was run, what was observed, and what was
 not verified.
 
+## 2026-12-02 Partial carried placement and removal after a lost mark (ON-5, review of PR #115), sim only
+
+Node v22. Nothing ran on a phone or an emulator.
+
+- **Red:** `ON-5.a-carried-resource-that-fails-is-placed-on-the-next-start` failed at its first status check
+  (`true !== false`: the notes archive replaced with invalid bytes, placed offline, and `status('qaa')` reported
+  complete). `ON-5.a-removal-stays-when-the-placed-mark-was-not-written` failed with "the removed language is not
+  put back" (the bundled mark refused by `db.failWrites`, the language removed, restarted, and placed again).
+  `src/lib/packs/carried.test.ts` failed to load before `carried.ts` existed.
+- **Green:** placement now installs only the carried archives a pack lacks (a release at the carried tag or newer
+  counts as present) and marks the pack only once none is missing; removing a carried pack writes the mark in the
+  same transaction as the deletion; status lists a carried resource that did not arrive as missing. Both scenarios,
+  the transient stories and helps case, the other ON-5 and LA-7 scenarios, and the unit tests pass. `npm run verify`
+  ran check, typecheck, 946 tests, unused, checks, `sim: 84 scenarios, 84 passed, 0 failed` and trace (52 Must, 0
+  unproven), then stopped at `contract` on a live release: `unfoldingWord/en_obs-twl v3` has a TSV ingredient whose
+  scope names more than one book. The same failure was observed on the base commit 28e8867, so it is not this change.
+  `npm run bundle` run on its own passed for Android and iOS.
+- **Not verified:** no carried archive was opened on a device; there is no per-resource removal in the app (grepped),
+  so none is covered.
+
 ## 2026-11-06 English inside the app (ON-5, decisions 105 and 106), sim, checks and a live fetch only
 
 Node v22. Nothing ran on a phone, an emulator or a simulator, and no EAS or Gradle build ran. The expo-asset
