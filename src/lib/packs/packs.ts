@@ -338,6 +338,9 @@ export const packsModule = defineModule<PacksApi>({
 
     function placeOne(pack: PackId): Promise<InstallOutcome | undefined> {
       return serial(async () => {
+        if (settled.has(pack)) {
+          return undefined;
+        }
         const lacking = carriedLacking(pack);
         if (lacking.length === 0) {
           await markBundled(pack);

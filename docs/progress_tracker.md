@@ -3,6 +3,21 @@
 What actually ran, append-only, newest first. Each entry says what was run, what was observed, and what was
 not verified.
 
+## 2026-12-02 A removal while placement is running stays removed (ON-5, second review of PR #115), sim only
+
+Node v22. Nothing ran on a phone or an emulator.
+
+- **Red:** `ON-5.a-removal-during-placement-stays-removed` starts `placeBundled()` and `remove(language:qaa)`
+  together, so the removal enters the serial queue before placement does. On d9f3555 it failed with "placement does
+  not put the removed language back" in each of its three cases, each run alone: a pack partial and waiting for a
+  retry, a whole pack whose mark was never written, and a pack downloaded from the catalog before the app carried it.
+  In each, placement installed every carried archive again and marked the pack.
+- **Green:** placement now skips a pack inside the serial queue once it is marked or removed. The scenario passes.
+  `npm run verify` ran check, typecheck, `Tests 947 passed (947)`, unused, checks, `sim: 85 scenarios, 85 passed, 0
+  failed` and trace (52 Must, 0 unproven), then stopped at `contract` on the same live `unfoldingWord/en_obs-twl v3`
+  failure recorded below on the base commit. `npm run bundle` run on its own passed for Android and iOS.
+- **Not verified:** the launch-time race on a device, where `app/_layout.tsx` starts placement without awaiting it.
+
 ## 2026-12-02 Partial carried placement and removal after a lost mark (ON-5, review of PR #115), sim only
 
 Node v22. Nothing ran on a phone or an emulator.
