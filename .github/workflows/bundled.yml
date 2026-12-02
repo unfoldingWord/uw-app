@@ -24,10 +24,10 @@ jobs:
       - name: Say whether the committed lock is behind the catalog
         run: |
           if git diff --quiet -- content/bundled.lock.json src/platform/bundled-archives.ts; then
-            echo "The committed lock matches today's catalog." >> "$GITHUB_STEP_SUMMARY"
+            echo "The committed lock pins the same English releases, commits and archives as today's catalog." >> "$GITHUB_STEP_SUMMARY"
           else
             {
-              echo "## Newer English releases are in the catalog"
+              echo "## The catalog's English releases differ from the committed lock"
               echo
               echo "Run \`npm run bundled:lock\` and open a pull request with the lock and \`src/platform/bundled-archives.ts\`, or take them from this run's artifact."
               echo

@@ -178,6 +178,17 @@ export function lockOf(bundle: BuiltBundle, language: string, resolved: string):
   };
 }
 
+export function samePins(committed: BundledLock, fresh: BundledLock): boolean {
+  return (
+    committed.language === fresh.language &&
+    JSON.stringify(committed.archives) === JSON.stringify(fresh.archives)
+  );
+}
+
+export function dayOf(moment: Date): string {
+  return moment.toISOString().slice(0, 10);
+}
+
 function identifierOf(file: string): string {
   const words = file.replace(/\.zip$/, '').split('_');
   return `${words.map((word, index) => (index === 0 ? word : `${word.charAt(0).toUpperCase()}${word.slice(1)}`)).join('')}Archive`;

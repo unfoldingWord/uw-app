@@ -38,6 +38,21 @@ Node v22. Nothing ran on a phone or an emulator.
 - **Not verified:** no carried archive was opened on a device; there is no per-resource removal in the app (grepped),
   so none is covered.
 
+## 2026-12-02 The bundled lock keeps its date while the pins are unchanged, tests only
+
+Node v22. `npm run bundled:lock` was not run against the live Door43 catalog and the `bundled` workflow was not
+run, so the live resolution and the step summary are unobserved; the committed lock and its archives are untouched.
+
+- **Red:** a new case in `scripts/bundled/bundled.test.ts` resolves the fixture catalog for `qaa` on 2026-11-06,
+  then again on 2026-12-02 with the first lock as committed. Observed red: the later lock carried a new
+  `resolved`, so the lock text differed (2 failed, 7 passed).
+- **Green:** `resolveLock` takes an injected clock and the committed lock, and keeps the committed date when the
+  language and every archive are unchanged; a changed pin still takes the day's date. `bundled-archives.ts`
+  carries no date. `npm run verify` online ran every step green (939 tests, 82 scenarios, trace, both bundles)
+  except the live half of `npm run contract`: the catalog's `unfoldingWord/en_obs-twl` v3 fails the contract (a
+  TSV ingredient whose scope names no single book), which no file of this change touches. With the network
+  refused, `npm run verify` is green end to end, `live: skipped, offline`.
+
 ## 2026-11-06 English inside the app (ON-5, decisions 105 and 106), sim, checks and a live fetch only
 
 Node v22. Nothing ran on a phone, an emulator or a simulator, and no EAS or Gradle build ran. The expo-asset

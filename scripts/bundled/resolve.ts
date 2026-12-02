@@ -1,13 +1,18 @@
 import { buildBundle } from '@sim/bundled';
 import type { World } from '@sim/world';
-import { lockOf, type BundledLock } from './lock';
+import { dayOf, lockOf, samePins, type BundledLock } from './lock';
 import { allowlisted, serveImageSources, serveUrls, type ReadUrl } from './sources';
+
+export type Resolution = {
+  readonly today: () => Date;
+  readonly committed: BundledLock | undefined;
+};
 
 export async function resolveLock(
   world: World,
   language: string,
   read: ReadUrl,
-  resolved: string,
+  resolution: Resolution,
 ): Promise<BundledLock> {
   const guarded = allowlisted(read);
   const bundle = await buildBundle(world, language, {
@@ -19,5 +24,9 @@ export async function resolveLock(
       }
     },
   });
-  return lockOf(bundle, language, resolved);
+  const fresh = lockOf(bundle, language, dayOf(resolution.today()));
+  const { committed } = resolution;
+  return committed !== undefined && samePins(committed, fresh)
+    ? { ...fresh, resolved: committed.resolved }
+    : fresh;
 }

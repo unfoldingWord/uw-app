@@ -44,7 +44,10 @@ function served(world: World): ReadUrl {
 let fixtureLock: Promise<BundledLock> | undefined;
 
 function qaaLock(): Promise<BundledLock> {
-  fixtureLock ??= resolveLock(createWorld(), 'qaa', served(createWorld()), '2026-11-06');
+  fixtureLock ??= resolveLock(createWorld(), 'qaa', served(createWorld()), {
+    today: () => new Date('2026-11-06T04:17:00Z'),
+    committed: undefined,
+  });
   return fixtureLock;
 }
 
@@ -67,6 +70,29 @@ describe('the bundled lock', () => {
     ]);
     const read = parseLock(await lockText(lock));
     expect(read.ok && read.lock).toEqual(lock);
+  });
+
+  it('keeps the committed date on a later day when the releases are unchanged, and dates a change', async () => {
+    const committed = await qaaLock();
+    const later = () => new Date('2026-12-02T04:17:00Z');
+    const unchanged = await resolveLock(createWorld(), 'qaa', served(createWorld()), {
+      today: later,
+      committed,
+    });
+    expect(unchanged.resolved).toBe('2026-11-06');
+    expect(await lockText(unchanged)).toBe(await lockText(committed));
+    const [first, ...rest] = committed.archives;
+    expect(first).toBeDefined();
+    const behind: BundledLock = {
+      ...committed,
+      archives: [...rest, ...(first ? [{ ...first, tag: 'v0' }] : [])],
+    };
+    const moved = await resolveLock(createWorld(), 'qaa', served(createWorld()), {
+      today: later,
+      committed: behind,
+    });
+    expect(moved.resolved).toBe('2026-12-02');
+    expect(moved.archives).toEqual(committed.archives);
   });
 
   it('refuses a lock that would ship nothing, or anything it cannot pin to a Door43 release', async () => {

@@ -1,7 +1,15 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createWorld } from '@sim/world';
 import { fetchBytes, fetchLiveCatalog } from './contract-live';
-import { lockPath, lockText, platformModule, platformModulePath } from './bundled/lock';
+import {
+  lockPath,
+  lockText,
+  parseLock,
+  platformModule,
+  platformModulePath,
+  samePins,
+  type BundledLock,
+} from './bundled/lock';
 import { resolveLock } from './bundled/resolve';
 
 const languagesListUrl = 'https://git.door43.org/api/v1/catalog/list/languages?stage=prod&topic=tc-ready';
@@ -11,6 +19,14 @@ const megabyte = 1_000_000;
 function languageArgument(): string {
   const index = process.argv.indexOf('--language');
   return index === -1 ? 'en' : (process.argv[index + 1] ?? 'en');
+}
+
+function committedLock(): BundledLock | undefined {
+  if (!existsSync(lockPath)) {
+    return undefined;
+  }
+  const read = parseLock(readFileSync(lockPath, 'utf8'));
+  return read.ok ? read.lock : undefined;
 }
 
 async function main(): Promise<number> {
@@ -28,8 +44,12 @@ async function main(): Promise<number> {
     body: await fetchBytes(languagesListUrl),
     headers: { 'content-type': 'application/json' },
   });
-  const resolved = new Date().toISOString().slice(0, 10);
-  const lock = await resolveLock(world, language, (url) => fetchBytes(url), resolved);
+  const committed = committedLock();
+  const lock = await resolveLock(world, language, (url) => fetchBytes(url), {
+    today: () => new Date(),
+    committed,
+  });
+  const unchanged = committed !== undefined && samePins(committed, lock);
   writeFileSync(lockPath, await lockText(lock));
   writeFileSync(platformModulePath, await platformModule(lock));
   let total = 0;
@@ -40,7 +60,7 @@ async function main(): Promise<number> {
     );
   }
   console.log(
-    `bundled:lock: pinned ${lock.archives.length} archives for ${language}, ${(total / megabyte).toFixed(1)} MB, resolved ${resolved}`,
+    `bundled:lock: pinned ${lock.archives.length} archives for ${language}, ${(total / megabyte).toFixed(1)} MB, resolved ${lock.resolved}${unchanged ? ', unchanged since then' : ''}`,
   );
   return 0;
 }
