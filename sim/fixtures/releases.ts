@@ -10,6 +10,7 @@ import {
   storyNotes,
   storyQuestions,
   storyWordLinks,
+  storyWordLinksIntoPayload,
   tsv,
   type HelpsTable,
 } from './helps.ts';
@@ -49,6 +50,12 @@ type CatalogFlavor = { readonly flavorType: string; readonly flavor: string };
 
 export type FixtureStatement = { readonly statement: string; readonly bare: boolean };
 
+export type FixtureRepository = {
+  readonly publisher: string;
+  readonly resource: string;
+  readonly tag: string;
+};
+
 export type FixtureAsset = { readonly name: string; readonly bytes: Uint8Array };
 
 export type FixtureRelease = {
@@ -66,6 +73,7 @@ export type FixtureRelease = {
   readonly statement?: FixtureStatement;
   readonly flavorDetails?: { readonly [detail: string]: JsonValue };
   readonly currentScope?: Scope;
+  readonly upstream?: readonly FixtureRepository[];
   readonly books: readonly string[];
   readonly ingredients: readonly IngredientInput[];
   readonly audioAssets?: readonly FixtureAsset[];
@@ -236,6 +244,12 @@ function storyHelp(table: HelpsTable, scope?: Scope): IngredientInput[] {
 }
 
 const storiesScope: Scope = { OBS: [] };
+
+const storiesPassages: Scope = { GEN: ['1-2', '3', '6-8'], EXO: ['1-4'], LUK: ['2'] };
+
+const embeddedWords = articleIngredients(
+  wordArticles.filter((file) => !file.path.startsWith('payload/other/')),
+);
 
 const audioSeconds = 20;
 
@@ -526,4 +540,22 @@ export const fixtureReleases: readonly FixtureRelease[] = [
     books: bookCodes(greekBooks),
     ingredients: originalIngredients(greekBooks, 'ugnt', 'el-x-koine'),
   }),
+];
+
+function releaseOf(resource: string): FixtureRelease {
+  const found = fixtureReleases.find((release) => release.resource === resource);
+  if (found === undefined) {
+    throw new Error(`the fixture catalog has no ${resource}`);
+  }
+  return found;
+}
+
+export const regeneratedReleases: readonly FixtureRelease[] = [
+  {
+    ...releaseOf('qaa_obs-twl'),
+    tag: 'v2',
+    currentScope: storiesPassages,
+    upstream: [releaseOf('qaa_tw')],
+    ingredients: [...storyHelp(storyWordLinksIntoPayload, storiesPassages), ...embeddedWords],
+  },
 ];

@@ -23,6 +23,7 @@ export type BurritoInput = {
   readonly publisher: string;
   readonly resource: string;
   readonly commit: string;
+  readonly upstream?: readonly UpstreamRevision[];
   readonly dateCreated: string;
   readonly generator: { readonly softwareName: string; readonly softwareVersion: string };
   readonly language: BurritoLanguage;
@@ -35,6 +36,8 @@ export type BurritoInput = {
   readonly licence: { readonly statement: string; readonly text: string; readonly bare?: boolean };
   readonly ingredients: readonly IngredientInput[];
 };
+
+export type UpstreamRevision = { readonly repository: string; readonly commit: string };
 
 const scriptureBurritoVersion = '1.0.0';
 export const licenceIngredient = 'LICENSE.md';
@@ -93,6 +96,15 @@ export function burritoMetadata(
       primary: {
         [doorAuthority]: { [repository]: { revision: input.commit, timestamp: input.dateCreated } },
       },
+      ...(input.upstream === undefined
+        ? {}
+        : {
+            upstream: {
+              [doorAuthority]: input.upstream.map((upstream) => ({
+                [upstream.repository]: { revision: upstream.commit, timestamp: input.dateCreated },
+              })),
+            },
+          }),
       name: input.name,
       description: input.name,
       abbreviation: input.abbreviation,

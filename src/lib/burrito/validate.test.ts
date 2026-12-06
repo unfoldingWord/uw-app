@@ -375,6 +375,67 @@ describe('validate', () => {
     });
   });
 
+  const bookScopedStoryLinks: IngredientInput = {
+    path: 'OBS.tsv',
+    bytes: utf8(
+      'Reference\tID\tTags\tOrigWords\tOccurrence\tTWLink\n1:1\taoaa\tkeyterm\tGod\t1\t./payload/kt/god.md\n',
+    ),
+    mimeType: mimeTypes.tsv,
+    scope: { GEN: ['1-2'], EXO: ['1-4'], '1JN': ['1:5-10'] },
+  };
+
+  it('matches story helps by the OBS.tsv file when its scope lists Bible books, as go-rc2sb v0.9.1 emits en_obs-twl v3', () => {
+    const report = validate(
+      burrito({
+        resource: 'qaa_obs-twl',
+        flavorType: 'parascriptural',
+        flavor: 'x-bcvarticles',
+        ingredients: [bookScopedStoryLinks, markdown('payload/kt/god.md')],
+      }),
+    );
+    expect(report.ok && report.row.id).toBe('storyHelps');
+  });
+
+  it('matches story helps from an obs- repository whatever its TSV is named', () => {
+    const report = validate(
+      burrito({
+        resource: 'qaa_obs-tn',
+        flavorType: 'parascriptural',
+        flavor: 'x-bcvnotes',
+        ingredients: [scoped('tn_GEN.tsv', mimeTypes.tsv, 'GEN')],
+      }),
+    );
+    expect(report.ok && report.row.id).toBe('storyHelps');
+  });
+
+  it('still fails book helps whose TSV scope names more than one book', () => {
+    const report = validate(
+      burrito({
+        resource: 'qaa_tn',
+        flavorType: 'parascriptural',
+        flavor: 'x-bcvnotes',
+        ingredients: [{ ...bookScopedStoryLinks, path: 'tn_GEN.tsv' }],
+      }),
+    );
+    expect(failure(report)).toEqual({
+      kind: 'invalid',
+      rule: 'row-ingredients',
+      path: 'ingredients/tn_GEN.tsv',
+    });
+  });
+
+  it('fails story helps that carry more than one TSV', () => {
+    const report = validate(
+      burrito({
+        resource: 'qaa_obs-twl',
+        flavorType: 'parascriptural',
+        flavor: 'x-bcvarticles',
+        ingredients: [bookScopedStoryLinks, scoped('GEN.tsv', mimeTypes.tsv, 'GEN')],
+      }),
+    );
+    expect(failure(report)).toEqual({ kind: 'invalid', rule: 'row-ingredients', path: 'ingredients' });
+  });
+
   it('fails a formation story that lacks a movement', () => {
     const sections = requiredFormationSections.filter((section) => section !== 'journal');
     const report = validate(
