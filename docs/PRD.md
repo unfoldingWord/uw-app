@@ -235,7 +235,7 @@ Door43 Content Service (DCS), https://git.door43.org, via its catalog API.
 - **Tag:** the `tc-ready` topic marks the latest valid releases. As of 2026-09-29 there are 322 production entries with this tag, including all of unfoldingWord's English core repositories, the original-language texts, `en_obs` and `en_obs-tf`.
 - **Publishers:** any organization whose release meets the stage and tag rule. The publishing organization is always shown. unfoldingWord resources are listed first within a language.
 - **Format consumed by the app:** Scripture Burrito, natively. The app does not parse Resource Containers.
-- **Carried in the app:** the English default Language Pack and the Image Pack ship inside the app as the same Door43 burrito archives, pinned by release, tag and content (primary and upstream revisions, ingredients digest) in `content/bundled.lock.json` and refreshed from this catalog by `npm run bundled:lock` (ON-5, decision 105).
+- **Carried in the app:** the English default Language Pack and the Image Pack ship inside the app as the same Door43 burrito archives, pinned by release, tag and content (primary and upstream revisions, ingredients digest, `metadata.json` section digests) in `content/bundled.lock.json` and refreshed from this catalog by `npm run bundled:lock` (ON-5, decision 105).
 
 ### 8.2 Scripture Burrito supply
 

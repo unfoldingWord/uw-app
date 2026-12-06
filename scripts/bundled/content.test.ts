@@ -13,12 +13,18 @@ import { resolveLock } from './resolve';
 import type { ReadUrl } from './sources';
 
 type Metadata = {
-  meta: { generator: { softwareVersion: string } };
+  meta: { generator: { softwareVersion: string }; dateCreated?: string };
   identification: {
     primary: { dcs: Record<string, { revision: string }> };
     upstream?: { dcs: Record<string, { revision: string }>[] };
+    name: Record<string, string>;
   };
-  ingredients: Record<string, { checksum: { md5: string }; mimeType: string; size: number }>;
+  languages: unknown[];
+  copyright: { shortStatements: { statement: string }[] };
+  ingredients: Record<
+    string,
+    { checksum: { md5: string }; mimeType: string; size: number; scope?: Record<string, string[]> }
+  >;
 };
 
 type Rewrite = (files: Map<string, Uint8Array>, metadata: Metadata) => void;
@@ -55,8 +61,10 @@ function rewritten(bytes: Uint8Array, rewrite: Rewrite): Uint8Array {
   const files = new Map(read.files);
   const metadata = JSON.parse(fromUtf8(files.get(metadataPath) ?? new Uint8Array())) as Metadata;
   metadata.meta.generator.softwareVersion = 'v9.9.9';
+  metadata.meta.dateCreated = '2026-12-06T00:00:00.000Z';
   rewrite(files, metadata);
-  files.set(metadataPath, utf8(`${JSON.stringify(metadata, null, 4)}\n`));
+  const reordered = Object.fromEntries(Object.entries(metadata).reverse());
+  files.set(metadataPath, utf8(`${JSON.stringify(reordered, null, 4)}\n`));
   return writeArchive(files, { root: read.root, mtime: new Date(2026, 11, 6, 0, 0, 0) });
 }
 
@@ -143,6 +151,27 @@ function withUpstream(revision: string): Rewrite {
   };
 }
 
+const renamed: Rewrite = (_files, metadata) => {
+  metadata.identification.name = { en: 'Not the stories' };
+};
+
+const relicensed: Rewrite = (_files, metadata) => {
+  metadata.copyright.shortStatements = [{ statement: 'All rights reserved, no redistribution' }];
+};
+
+const relanguaged: Rewrite = (_files, metadata) => {
+  metadata.languages = [{ tag: 'fr', name: { en: 'French' } }];
+};
+
+function rescoped(path: string): Rewrite {
+  return (_files, metadata) => {
+    const entry = metadata.ingredients[path];
+    if (entry !== undefined) {
+      metadata.ingredients[path] = { ...entry, scope: { GEN: ['1-2'] } };
+    }
+  };
+}
+
 function staleChecksum(path: string): Rewrite {
   return (files) => {
     files.set(path, edited(files.get(path) ?? new Uint8Array()));
@@ -181,6 +210,15 @@ describe('a real change in an archive content', () => {
     ['a removed ingredient', 'qaa_ult.zip', removedIngredient('ingredients/NEH.usfm'), /ingredients/],
     ['another primary revision', 'qaa_tq.zip', movedPrimary, /primary/],
     ['an upstream it did not name', 'qaa_obs_twl.zip', withUpstream('a'.repeat(40)), /upstream/],
+    ['another title', 'qaa_obs.zip', renamed, /metadata\.json differs in identification/],
+    ['another licence statement', 'qaa_obs.zip', relicensed, /metadata\.json differs in copyright/],
+    ['another language', 'qaa_obs.zip', relanguaged, /metadata\.json differs in languages/],
+    [
+      'another ingredient scope',
+      'qaa_obs_twl.zip',
+      rescoped('ingredients/OBS.tsv'),
+      /metadata\.json differs in ingredients/,
+    ],
   ];
 
   it.each(changes)('%s is drift for the lock', async (_name, file, change, said) => {

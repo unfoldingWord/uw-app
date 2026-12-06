@@ -3,6 +3,31 @@
 What actually ran, append-only, newest first. Each entry says what was run, what was observed, and what was
 not verified.
 
+## 2026-12-06 The bundled lock also pins metadata.json, so provenance cannot change unnoticed (ON-5), sim, live lock and fetch only
+
+Node v22.23.5. Nothing ran on a phone, an emulator or EAS, and the `bundled` workflow was not run. Review found
+that lock version 2 accepted an `en_obs.zip` whose `metadata.json` named another title, an "All rights reserved"
+licence and French, and an `en_obs_twl.zip` with those edits and a reset ingredient scope; both reproduced here
+against the real fetched archives (`fetchBundled` on `en_obs`, `en_obs_twl` and `en_tw`: ACCEPTED, 3 written).
+
+- **Red:** `scripts/bundled/content.test.ts` (8 new cases: another title, licence statement, language or
+  ingredient scope is drift for the lock and refused by fetch) and `bundled.test.ts` (a lock with no or malformed
+  metadata digests, or version 2, is refused) failed against lock version 2.
+- **Green:** lock version 3 adds one sha256 per top-level `metadata.json` section, keys sorted, leaving out only
+  `meta.generator` and `meta.dateCreated`; the converter-only case now also rewrites `dateCreated` and reorders the
+  sections and is still accepted with the lock text and date unchanged. The two reviewer edits are now refused:
+  "metadata.json differs in copyright, identification, languages".
+- **Lock, live:** `npm run bundled:lock` against git.door43.org: 14 archives, about 73.6 MB, every release, commit,
+  upstream and ingredients digest the same as version 2; only the metadata digests were added. A second run:
+  `content unchanged since then`. `src/platform/bundled-archives.ts` did not change.
+- **Fetch, live:** `npm run bundled:fetch` from an empty `content/bundled/`: 14 fetched (73.6 MB), verified and
+  placed offline in the sim.
+- **Verify:** `npm run verify` online, from a copy outside `/home/user/uw-app` (inside it Vitest resolves the
+  parent checkout's tsconfig, which has no `node_modules`), with the real archives: 974 tests in 102 files, knip,
+  9 checks, `sim: 86 scenarios, 86 passed, 0 failed`, trace 52 Must 0 unproven, contract 22 fixtures and every
+  live release ok but the known `en_obs-tf` gap, `bundle` Android and iOS pass with 14 carried archives.
+- **Not verified:** a phone or EAS build; the `bundled` workflow summary as rendered on GitHub.
+
 ## 2026-12-06 The bundled lock pins content, not zip bytes (go-rc2sb v0.9.1, ON-5), sim, live lock and fetch only
 
 Node v22.23.5. Nothing ran on a phone, an emulator or EAS, and the `bundled` workflow was not run. Door43

@@ -102,3 +102,7 @@ now pins each archive's content: the primary repository and revision, the upstre
 path, md5 and size of every ingredient, all read from the archive's `metadata.json`, whose md5s the content
 contract already checks against the bytes. Size and sha256 are no longer gates. Where this proposal says size and
 sha256 above, read primary revision, upstream revisions and ingredients digest. ADR 0015 records the change.
+
+Review found that version 2 let a changed title, licence statement, language or ingredient scope through, though
+the app shows the title and licence as provenance. The lock (version 3) also pins a digest of each top-level
+section of `metadata.json`, leaving out only `meta.generator` and `meta.dateCreated`, which the converter rewrites.

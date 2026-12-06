@@ -12,7 +12,12 @@ archive now pins what its `metadata.json` records: the primary repository and re
 and revisions, the ingredient count, and one sha256 digest over the sorted path, md5 and size of every ingredient.
 `npm run bundled:fetch` accepts new bytes with the same pins and refuses a changed, added or removed ingredient or
 a moved revision; the content contract validator still checks each ingredient's md5 against its bytes, and the
-Image Pack, built here from `en_obs`, is pinned the same way. A converter that changes what the metadata means
-without changing an ingredient (a scope, a flavor) passes the pins and is caught only by the validator, the row
-check and the offline placement that `bundled:fetch` also runs. The size each archive records is approximate and
+Image Pack, built here from `en_obs`, is pinned the same way. The size each archive records is approximate and
 gates nothing; the app shows it as the download size of a carried pack.
+
+Later on 2026-12-06 the lock (version 3) also pins the rest of `metadata.json`: one sha256 per top-level section
+(`identification`, `copyright`, `languages`, `type`, `ingredients` and the others), over that section with its keys
+sorted, leaving out only `meta.generator` and `meta.dateCreated`. Version 2 left out the title and the licence
+statement the corpus shows as every story's provenance, and an ingredient's scope, so a rewritten title or licence
+passed `bundled:fetch`; that broke the rule that provenance travels with content unchanged. A changed section is
+drift for `bundled:lock` and refused by `bundled:fetch`, named by section.

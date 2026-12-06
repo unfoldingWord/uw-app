@@ -25,7 +25,7 @@ jobs:
       - name: Say whether the committed lock is behind the catalog
         run: |
           if git diff --quiet -- content/bundled.lock.json src/platform/bundled-archives.ts; then
-            echo "The committed lock pins the same English releases and content (primary and upstream revisions, ingredients digest) as today's catalog. New archive bytes with the same content are not drift." >> "$GITHUB_STEP_SUMMARY"
+            echo "The committed lock pins the same English releases and content (primary and upstream revisions, ingredients digest, metadata.json sections) as today's catalog. New archive bytes with the same content are not drift." >> "$GITHUB_STEP_SUMMARY"
           else
             {
               echo "## The catalog's English releases or their content differ from the committed lock"

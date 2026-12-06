@@ -84,7 +84,7 @@ async function main(): Promise<number> {
     console.log(`  drift: ${line}`);
   }
   console.log(
-    `bundled:lock: pinned ${lock.archives.length} archives for ${language} by primary revision, upstream revisions and ingredients digest, about ${(total / megabyte).toFixed(1)} MB, resolved ${lock.resolved}${unchanged ? ', content unchanged since then' : `, ${drift.length} changed`}`,
+    `bundled:lock: pinned ${lock.archives.length} archives for ${language} by primary revision, upstream revisions, ingredients digest and metadata.json sections, about ${(total / megabyte).toFixed(1)} MB, resolved ${lock.resolved}${unchanged ? ', content unchanged since then' : `, ${drift.length} changed`}`,
   );
   return 0;
 }

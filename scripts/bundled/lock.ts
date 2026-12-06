@@ -24,7 +24,7 @@ export const platformModulePath = join(repositoryRoot, 'src', 'platform', 'bundl
 
 export const lockFormat = 'uw-bundled-lock';
 
-export const lockVersion = 2;
+export const lockVersion = 3;
 
 export type LockedArchive = BundledArchive & {
   readonly url: string;
@@ -103,7 +103,7 @@ function archiveOf(value: unknown): LockedArchive | string {
   }
   const content = parseContentPin(record.content);
   if (content === undefined) {
-    return `${read.file ?? 'an archive'} pins no primary revision, upstream revisions and ingredients digest`;
+    return `${read.file ?? 'an archive'} pins no primary revision, upstream revisions, ingredients digest and metadata digests`;
   }
   const archive: LockedArchive = {
     file: read.file ?? '',

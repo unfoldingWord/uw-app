@@ -4,12 +4,17 @@ import { doorAuthority, isRecord } from '@lib/burrito/metadata';
 
 export type RepositoryPin = { readonly repository: string; readonly revision: string };
 
+export type MetadataPin = Readonly<Record<string, string>>;
+
 export type ContentPin = {
   readonly primary: RepositoryPin;
   readonly upstream: readonly RepositoryPin[];
   readonly ingredients: number;
   readonly digest: string;
+  readonly metadata: MetadataPin;
 };
+
+const volatileMetaFields: readonly string[] = ['generator', 'dateCreated'];
 
 export type IngredientPin = { readonly path: string; readonly md5: string; readonly size: number };
 
@@ -56,6 +61,38 @@ function ingredientsDigest(ingredients: readonly IngredientPin[]): string {
   return hash.digest('hex');
 }
 
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonical);
+  }
+  if (isRecord(value)) {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [key, canonical(value[key])]),
+    );
+  }
+  return value;
+}
+
+function sectionDigest(section: string, value: unknown): string {
+  const kept =
+    section === 'meta' && isRecord(value)
+      ? Object.fromEntries(Object.entries(value).filter(([field]) => !volatileMetaFields.includes(field)))
+      : value;
+  return createHash('sha256')
+    .update(JSON.stringify(canonical(kept)))
+    .digest('hex');
+}
+
+function metadataPinOf(metadata: Record<string, unknown>): MetadataPin {
+  return Object.fromEntries(
+    Object.keys(metadata)
+      .sort()
+      .map((section) => [section, sectionDigest(section, metadata[section])]),
+  );
+}
+
 export function contentOf(files: BurritoFiles): ContentRead | string {
   const bytes = files.get(metadataPath);
   if (bytes === undefined) {
@@ -67,7 +104,10 @@ export function contentOf(files: BurritoFiles): ContentRead | string {
   } catch {
     return 'metadata.json is not JSON';
   }
-  const identification = isRecord(metadata) ? metadata.identification : undefined;
+  if (!isRecord(metadata)) {
+    return 'metadata.json is not an object';
+  }
+  const identification = metadata.identification;
   const primary = isRecord(identification) && isRecord(identification.primary) ? identification.primary : {};
   const [first, ...others] = pinsOf(primary[doorAuthority]);
   if (first === undefined || others.length > 0) {
@@ -78,7 +118,7 @@ export function contentOf(files: BurritoFiles): ContentRead | string {
       ? identification.upstream[doorAuthority]
       : undefined;
   const upstream = (Array.isArray(upstreamList) ? upstreamList : []).flatMap(pinsOf).sort(byRepository);
-  const ingredients = ingredientsOf(isRecord(metadata) ? metadata.ingredients : undefined);
+  const ingredients = ingredientsOf(metadata.ingredients);
   if (typeof ingredients === 'string') {
     return ingredients;
   }
@@ -88,6 +128,7 @@ export function contentOf(files: BurritoFiles): ContentRead | string {
       upstream,
       ingredients: ingredients.length,
       digest: ingredientsDigest(ingredients),
+      metadata: metadataPinOf(metadata),
     },
     ingredients,
   };
@@ -102,15 +143,28 @@ function repositoryPinOf(value: unknown): RepositoryPin | undefined {
     : undefined;
 }
 
+function parseMetadataPin(value: unknown): MetadataPin | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const sections = Object.entries(value);
+  return sections.length > 0 &&
+    sections.every(([, digest]) => typeof digest === 'string' && digestShape.test(digest))
+    ? Object.fromEntries(sections.map(([section, digest]) => [section, String(digest)]))
+    : undefined;
+}
+
 export function parseContentPin(value: unknown): ContentPin | undefined {
   if (!isRecord(value) || !Array.isArray(value.upstream)) {
     return undefined;
   }
+  const metadata = parseMetadataPin(value.metadata);
   const primary = repositoryPinOf(value.primary);
   const upstream = (value.upstream as unknown[]).map(repositoryPinOf);
   const { ingredients, digest } = value;
   if (
     primary === undefined ||
+    metadata === undefined ||
     upstream.some((pin) => pin === undefined) ||
     typeof ingredients !== 'number' ||
     !Number.isInteger(ingredients) ||
@@ -120,7 +174,13 @@ export function parseContentPin(value: unknown): ContentPin | undefined {
   ) {
     return undefined;
   }
-  return { primary, upstream: upstream.flatMap((pin) => (pin ? [pin] : [])), ingredients, digest };
+  return {
+    primary,
+    upstream: upstream.flatMap((pin) => (pin ? [pin] : [])),
+    ingredients,
+    digest,
+    metadata,
+  };
 }
 
 function pinText(pins: readonly RepositoryPin[]): string {
@@ -143,6 +203,12 @@ function changedPaths(
     .sort();
   const shown = paths.slice(0, 5).join(', ');
   return paths.length === 0 ? undefined : paths.length > 5 ? `${shown} and ${paths.length - 5} more` : shown;
+}
+
+function changedSections(locked: MetadataPin, found: MetadataPin): string[] {
+  return [...new Set([...Object.keys(locked), ...Object.keys(found)])]
+    .filter((section) => locked[section] !== found[section])
+    .sort();
 }
 
 export function contentDifference(
@@ -169,6 +235,12 @@ export function contentDifference(
       paths === undefined
         ? 'the ingredients digest (path, md5 and size of every ingredient) differs'
         : `the ingredients digest differs at ${paths}`,
+    );
+  }
+  const sections = changedSections(locked.metadata, found.metadata);
+  if (sections.length > 0) {
+    differences.push(
+      `metadata.json differs in ${sections.join(', ')} (beyond meta.${volatileMetaFields.join(' and meta.')})`,
     );
   }
   return differences.length === 0 ? undefined : differences.join('; ');

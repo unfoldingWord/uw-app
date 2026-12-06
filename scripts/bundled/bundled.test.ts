@@ -104,8 +104,18 @@ describe('the bundled lock', () => {
     expect(parseLock(withFirst({ content: { ...first?.content, digest: 'abc' } }))).toMatchObject({
       ok: false,
     });
+    expect(
+      parseLock(withFirst({ content: { ...first?.content, metadata: { identification: 'abc' } } })),
+    ).toMatchObject({ ok: false });
+    expect(parseLock(withFirst({ content: { ...first?.content, metadata: {} } }))).toMatchObject({
+      ok: false,
+    });
+    expect(parseLock(withFirst({ content: { ...first?.content, metadata: undefined } }))).toMatchObject({
+      ok: false,
+    });
     expect(parseLock(withFirst({ content: undefined }))).toMatchObject({ ok: false });
     expect(parseLock(JSON.stringify({ ...lock, version: 1 }))).toMatchObject({ ok: false });
+    expect(parseLock(JSON.stringify({ ...lock, version: 2 }))).toMatchObject({ ok: false });
     expect(parseLock(withFirst({ file: 'qaa-obs.zip' }))).toMatchObject({ ok: false });
     expect(parseLock(withFirst({ pack: 'image:obs' }))).toMatchObject({ ok: false });
     expect(readCarriedLock(join(scratch(), 'missing.json'))).toMatch(/missing/);
