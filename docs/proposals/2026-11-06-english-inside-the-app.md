@@ -93,3 +93,12 @@ native libraries. These binary sizes are estimates until a build reports them.
 - Rule 3: the `bundled_packs` table has one writer, Packs (`owns`), created by migration `0008-bundled-packs`.
 - ADR 0005 grows from three sources to four; ADR 0006 is unchanged (the carried Image Pack is the same app-written
   burrito, written at build time by the same builder). ADR 0015 records the decision.
+
+## Note, 2026-12-06: pinned by content, not by zip bytes
+
+Door43 regenerated every `/sb/` archive when `go-rc2sb` moved from v0.9.0 to v0.9.1, and every sha256 in the lock
+failed though no English release had changed for that reason. On the DCS developer's advice the lock (version 2)
+now pins each archive's content: the primary repository and revision, the upstream revisions, and a digest of the
+path, md5 and size of every ingredient, all read from the archive's `metadata.json`, whose md5s the content
+contract already checks against the bytes. Size and sha256 are no longer gates. Where this proposal says size and
+sha256 above, read primary revision, upstream revisions and ingredients digest. ADR 0015 records the change.

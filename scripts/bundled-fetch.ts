@@ -27,7 +27,7 @@ async function main(): Promise<number> {
   }
   const report = await fetchBundled(lock, (url) => fetchBytes(url), carriedDirectory);
   console.log(
-    `bundled:fetch: pass, ${lock.archives.length} archives for ${lock.language} (${(report.bytes / megabyte).toFixed(1)} MB) verified by size, sha256 and the content contract, and placed offline in the sim; ${report.written.length} fetched, ${report.kept.length} already present${report.removed.length > 0 ? `, ${report.removed.length} stale removed` : ''}`,
+    `bundled:fetch: pass, ${lock.archives.length} archives for ${lock.language} (${(report.bytes / megabyte).toFixed(1)} MB) verified by primary revision, upstream revisions, ingredients digest and the content contract, and placed offline in the sim; ${report.written.length} fetched, ${report.kept.length} already present${report.removed.length > 0 ? `, ${report.removed.length} stale removed` : ''}`,
   );
   return 0;
 }

@@ -1,11 +1,18 @@
-import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { format, resolveConfig } from 'prettier';
 import { packIdOf, packKindOf, resourceRows, type ResourceRow } from '@lib/domain/pack';
 import { archiveUrlOf } from '@lib/domain/release';
+import { readArchive } from '@lib/burrito/archive';
 import { isAllowedUrl } from '@lib/network';
 import type { BundledArchive } from '@lib/ports';
 import type { BuiltBundle } from '@sim/bundled';
+import {
+  contentDifference,
+  contentOf,
+  parseContentPin,
+  type ContentPin,
+  type IngredientPin,
+} from './content';
 
 const repositoryRoot = join(import.meta.dirname, '..', '..');
 
@@ -17,15 +24,17 @@ export const platformModulePath = join(repositoryRoot, 'src', 'platform', 'bundl
 
 export const lockFormat = 'uw-bundled-lock';
 
+export const lockVersion = 2;
+
 export type LockedArchive = BundledArchive & {
   readonly url: string;
-  readonly sha256: string;
+  readonly content: ContentPin;
   readonly built?: 'images';
 };
 
 export type BundledLock = {
   readonly format: typeof lockFormat;
-  readonly version: 1;
+  readonly version: typeof lockVersion;
   readonly language: string;
   readonly resolved: string;
   readonly archives: readonly LockedArchive[];
@@ -35,11 +44,7 @@ export type LockRead = { ok: true; lock: BundledLock } | { ok: false; reason: st
 
 const archiveFile = /^[a-z0-9_]+\.zip$/;
 
-const sha256Shape = /^[0-9a-f]{64}$/;
-
-export function sha256Of(bytes: Uint8Array): string {
-  return createHash('sha256').update(bytes).digest('hex');
-}
+export type IngredientLists = ReadonlyMap<string, readonly IngredientPin[]>;
 
 function textField(record: Record<string, unknown>, field: string): string | undefined {
   const value = record[field];
@@ -50,11 +55,8 @@ function archiveProblem(archive: LockedArchive): string | undefined {
   if (!archiveFile.test(archive.file)) {
     return `${archive.file} is not a lowercase name an Android resource can carry`;
   }
-  if (!sha256Shape.test(archive.sha256)) {
-    return `${archive.file} has no sha256`;
-  }
   if (!Number.isInteger(archive.bytes) || archive.bytes <= 0) {
-    return `${archive.file} has no size`;
+    return `${archive.file} has no approximate size`;
   }
   if (!isAllowedUrl(archive.url) || archive.url !== archiveUrlOf(archive)) {
     return `${archive.file} names ${archive.url}, not the Door43 burrito archive of its release`;
@@ -86,7 +88,6 @@ function archiveOf(value: unknown): LockedArchive | string {
     'subject',
     'published',
     'url',
-    'sha256',
   ] as const;
   const read: Partial<Record<(typeof fields)[number], string>> = {};
   for (const field of fields) {
@@ -99,6 +100,10 @@ function archiveOf(value: unknown): LockedArchive | string {
   const row = resourceRows.find((item): item is ResourceRow => item === record.row);
   if (row === undefined || typeof record.bytes !== 'number') {
     return `${read.file ?? 'an archive'} has no resource row or size`;
+  }
+  const content = parseContentPin(record.content);
+  if (content === undefined) {
+    return `${read.file ?? 'an archive'} pins no primary revision, upstream revisions and ingredients digest`;
   }
   const archive: LockedArchive = {
     file: read.file ?? '',
@@ -114,7 +119,7 @@ function archiveOf(value: unknown): LockedArchive | string {
     published: read.published ?? '',
     bytes: record.bytes,
     url: read.url ?? '',
-    sha256: read.sha256 ?? '',
+    content,
     ...(record.built === 'images' ? { built: 'images' as const } : {}),
   };
   return archiveProblem(archive) ?? archive;
@@ -131,8 +136,11 @@ export function parseLock(text: string): LockRead {
     return { ok: false, reason: 'the lock file is not an object' };
   }
   const record = parsed as Record<string, unknown>;
-  if (record.format !== lockFormat || record.version !== 1) {
-    return { ok: false, reason: `the lock file is not ${lockFormat} version 1` };
+  if (record.format !== lockFormat || record.version !== lockVersion) {
+    return {
+      ok: false,
+      reason: `the lock file is not ${lockFormat} version ${lockVersion}; run npm run bundled:lock`,
+    };
   }
   const language = textField(record, 'language');
   const resolved = textField(record, 'resolved');
@@ -153,13 +161,24 @@ export function parseLock(text: string): LockRead {
   if (new Set(archives.map((archive) => archive.file)).size !== archives.length) {
     return { ok: false, reason: 'two archives share a file name' };
   }
-  return { ok: true, lock: { format: lockFormat, version: 1, language, resolved, archives } };
+  return { ok: true, lock: { format: lockFormat, version: lockVersion, language, resolved, archives } };
 }
 
-export function lockOf(bundle: BuiltBundle, language: string, resolved: string): BundledLock {
+export function ingredientsIn(bytes: Uint8Array): readonly IngredientPin[] | undefined {
+  const read = readArchive(bytes);
+  const content = read.ok ? contentOf(read.files) : undefined;
+  return typeof content === 'object' ? content.ingredients : undefined;
+}
+
+export function lockOf(
+  bundle: BuiltBundle,
+  language: string,
+  resolved: string,
+  seen?: Map<string, readonly IngredientPin[]>,
+): BundledLock {
   return {
     format: lockFormat,
-    version: 1,
+    version: lockVersion,
     language,
     resolved,
     archives: bundle.archives.map((archive) => {
@@ -168,21 +187,79 @@ export function lockOf(bundle: BuiltBundle, language: string, resolved: string):
       if (bytes === undefined || url === undefined) {
         throw new Error(`the bundle has no bytes or address for ${archive.file}`);
       }
+      const read = readArchive(bytes);
+      const content = read.ok ? contentOf(read.files) : `the archive is unreadable: ${read.rule}`;
+      if (typeof content === 'string') {
+        throw new Error(`${archive.file}: ${content}`);
+      }
+      seen?.set(archive.file, content.ingredients);
       return {
         ...archive,
         url,
-        sha256: sha256Of(bytes),
+        content: content.pin,
         ...(archive.row === 'images' ? { built: 'images' as const } : {}),
       };
     }),
   };
 }
 
+function pinnedPart(archive: LockedArchive): string {
+  return JSON.stringify({ ...archive, bytes: 0 });
+}
+
+export function samePin(committed: LockedArchive, fresh: LockedArchive): boolean {
+  return pinnedPart(committed) === pinnedPart(fresh);
+}
+
 export function samePins(committed: BundledLock, fresh: BundledLock): boolean {
   return (
     committed.language === fresh.language &&
-    JSON.stringify(committed.archives) === JSON.stringify(fresh.archives)
+    committed.archives.length === fresh.archives.length &&
+    committed.archives.every((archive, index) => {
+      const other = fresh.archives[index];
+      return other !== undefined && samePin(archive, other);
+    })
   );
+}
+
+function releaseOf(archive: LockedArchive): string {
+  return `${archive.publisher}/${archive.resource} ${archive.tag} ${archive.commit.slice(0, 7)}`;
+}
+
+export function driftOf(
+  committed: BundledLock | undefined,
+  fresh: BundledLock,
+  detail: { readonly locked?: IngredientLists; readonly found?: IngredientLists } = {},
+): string[] {
+  if (committed === undefined) {
+    return fresh.archives.map((archive) => `${archive.file}: newly pinned`);
+  }
+  const before = new Map(committed.archives.map((archive) => [archive.file, archive]));
+  const after = new Map(fresh.archives.map((archive) => [archive.file, archive]));
+  const drift: string[] = [];
+  for (const archive of fresh.archives) {
+    const locked = before.get(archive.file);
+    if (locked === undefined) {
+      drift.push(`${archive.file}: newly pinned, ${releaseOf(archive)}`);
+    } else if (!samePin(locked, archive)) {
+      const release =
+        releaseOf(locked) === releaseOf(archive)
+          ? ''
+          : `${releaseOf(archive)}, pinned ${releaseOf(locked)}; `;
+      const content =
+        contentDifference(locked.content, archive.content, {
+          locked: detail.locked?.get(archive.file),
+          found: detail.found?.get(archive.file),
+        }) ?? 'its catalog entry differs';
+      drift.push(`${archive.file}: ${release}${content}`);
+    }
+  }
+  for (const archive of committed.archives) {
+    if (!after.has(archive.file)) {
+      drift.push(`${archive.file}: no longer pinned`);
+    }
+  }
+  return drift;
 }
 
 export function dayOf(moment: Date): string {

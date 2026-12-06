@@ -3,6 +3,36 @@
 What actually ran, append-only, newest first. Each entry says what was run, what was observed, and what was
 not verified.
 
+## 2026-12-06 The bundled lock pins content, not zip bytes (go-rc2sb v0.9.1, ON-5), sim, live lock and fetch only
+
+Node v22.23.5. Nothing ran on a phone, an emulator or EAS, and the `bundled` workflow was not run. Door43
+regenerated every `/sb/` archive under `go-rc2sb` v0.9.1, so every sha256 in lock version 1 failed.
+
+- **Red:** `scripts/bundled/content.test.ts` (13 cases) failed against the sha256 lock: `driftOf` did not exist,
+  and fetch refused a changed, added or removed ingredient and a moved primary revision only as "is N bytes, and
+  the lock pins M", not by what changed. `bundled.test.ts` "fails loudly" (last zip byte flipped) now passes the
+  pins with the same content, so it was removed; the content cases replace it.
+- **Green:** lock version 2 pins each archive's primary repository and revision, upstream revisions, ingredient
+  count and a sha256 over the sorted path, md5 and size of every ingredient; size is approximate and gates
+  nothing. A converter-only rewrite is accepted by fetch and leaves the lock text and date unchanged; content and
+  revision changes are drift and refused; an ingredient whose bytes no longer match its md5 is refused by the
+  content contract.
+- **Lock, live:** `npm run bundled:lock` against git.door43.org pinned 14 archives, about 73.6 MB (was 70.9).
+  `en_ta`, `en_tn`, `en_tq`, `en_tw`, `en_twl`, `en_ult` and `en_ust` moved from v91 to v92 (new releases);
+  `en_obs-twl` v3 kept its commit but its content changed (965 ingredients, the Words payload embedded, upstream
+  `unfoldingWord/en_tw` 2c41a0a); `en_obs` v9, `en_obs-sn` v5, `en_obs-sq` v4, `en_obs-tn` v13, `en_obs-tq` v10
+  and the Image Pack kept tag and commit with sizes within 2 bytes. Whether their ingredients equal the v0.9.0
+  archives is not proven: those bytes are gone and lock version 1 held only sha256. A second `bundled:lock` wrote
+  both files byte for byte again, `content unchanged since then`, so the Image Pack build is deterministic.
+- **Fetch, live:** `npm run bundled:fetch`: 14 archives (73.6 MB) verified by pins and the content contract and
+  placed offline in the sim.
+- **Verify:** `npm run verify` online, from a copy outside `/home/user/uw-app`, with the real archives in
+  `content/bundled/`: 966 tests in 102 files, knip, checks, `sim: 86 scenarios, 86 passed, 0 failed`, trace 52 Must
+  with 0 unproven, contract 22 fixture burritos 0 failed and live 322 entries (`en_obs-twl` v3 ok), both bundles
+  with 14 carried archives.
+- **Not verified:** `verify` without the archives (stand-ins), the `bundled.yml` summary on GitHub, any device or
+  EAS build.
+
 ## 2026-12-06 Story helps told by OBS.tsv, not by scope (go-rc2sb v0.9.1, en_obs-twl v3), sim and live contract only
 
 Node v22.23.5. Nothing ran on a phone. `go-rc2sb` v0.9.1 now scopes `en_obs-twl` v3's `OBS.tsv` to Bible books,

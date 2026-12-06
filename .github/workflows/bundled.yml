@@ -20,16 +20,21 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Resolve today's English default pack and pictures
-        run: npm run bundled:lock
+        shell: bash
+        run: npm run bundled:lock | tee bundled-lock.txt
       - name: Say whether the committed lock is behind the catalog
         run: |
           if git diff --quiet -- content/bundled.lock.json src/platform/bundled-archives.ts; then
-            echo "The committed lock pins the same English releases, commits and archives as today's catalog." >> "$GITHUB_STEP_SUMMARY"
+            echo "The committed lock pins the same English releases and content (primary and upstream revisions, ingredients digest) as today's catalog. New archive bytes with the same content are not drift." >> "$GITHUB_STEP_SUMMARY"
           else
             {
-              echo "## The catalog's English releases differ from the committed lock"
+              echo "## The catalog's English releases or their content differ from the committed lock"
               echo
               echo "Run \`npm run bundled:lock\` and open a pull request with the lock and \`src/platform/bundled-archives.ts\`, or take them from this run's artifact."
+              echo
+              echo '```'
+              grep -e '  drift: ' bundled-lock.txt || true
+              echo '```'
               echo
               echo '```diff'
               git diff -- content/bundled.lock.json

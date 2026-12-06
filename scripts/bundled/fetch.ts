@@ -1,12 +1,14 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readArchive } from '@lib/burrito/archive';
+import type { BurritoFiles } from '@lib/burrito/files';
 import { validate } from '@lib/burrito/validate';
 import { packRows } from '@lib/packs/burrito';
 import type { BundledArchive } from '@lib/ports';
 import { builtImageArchive } from '@sim/bundled';
 import { createWorld } from '@sim/world';
-import { sha256Of, type BundledLock, type LockedArchive } from './lock';
+import { contentDifference, contentOf } from './content';
+import type { BundledLock, LockedArchive } from './lock';
 import { allowlisted, serveImageSources, type ReadUrl } from './sources';
 
 export type FetchReport = { written: string[]; kept: string[]; removed: string[]; bytes: number };
@@ -30,18 +32,25 @@ function carriedOf(archive: LockedArchive): BundledArchive {
   };
 }
 
+function pinProblem(archive: LockedArchive, files: BurritoFiles): string | undefined {
+  const content = contentOf(files);
+  if (typeof content === 'string') {
+    return `${archive.file} pins nothing readable: ${content}`;
+  }
+  const difference = contentDifference(archive.content, content.pin);
+  return difference === undefined
+    ? undefined
+    : `${archive.file} is not the content the lock pins: ${difference}; run npm run bundled:lock if the release changed`;
+}
+
 function verified(archive: LockedArchive, bytes: Uint8Array): Uint8Array {
-  if (bytes.byteLength !== archive.bytes) {
-    throw new BundledUnverified(
-      `${archive.file} is ${bytes.byteLength} bytes, and the lock pins ${archive.bytes}; run npm run bundled:lock if the release changed`,
-    );
-  }
-  if (sha256Of(bytes) !== archive.sha256) {
-    throw new BundledUnverified(`${archive.file} does not match the sha256 the lock pins`);
-  }
   const read = readArchive(bytes);
   if (!read.ok) {
     throw new BundledUnverified(`${archive.file} is not a readable archive: ${read.rule} at ${read.path}`);
+  }
+  const problem = pinProblem(archive, read.files);
+  if (problem !== undefined) {
+    throw new BundledUnverified(problem);
   }
   const report = validate(read.files, { rows: packRows });
   if (!report.ok) {
@@ -93,7 +102,11 @@ async function placedOffline(lock: BundledLock, carried: ReadonlyMap<string, Uin
 }
 
 function onDisk(path: string, archive: LockedArchive): boolean {
-  return existsSync(path) && sha256Of(readFileSync(path)) === archive.sha256;
+  if (!existsSync(path)) {
+    return false;
+  }
+  const read = readArchive(readFileSync(path));
+  return read.ok && pinProblem(archive, read.files) === undefined;
 }
 
 export async function fetchBundled(
@@ -108,8 +121,10 @@ export async function fetchBundled(
   for (const archive of lock.archives) {
     const path = join(directory, archive.file);
     if (onDisk(path, archive)) {
-      carried.set(archive.file, verified(archive, readFileSync(path)));
+      const bytes = verified(archive, readFileSync(path));
+      carried.set(archive.file, bytes);
       report.kept.push(archive.file);
+      report.bytes += bytes.byteLength;
     } else {
       const fetched =
         archive.built === 'images' ? await builtImages(archive, guarded) : await guarded(archive.url);
@@ -119,8 +134,8 @@ export async function fetchBundled(
       renameSync(partial, path);
       carried.set(archive.file, bytes);
       report.written.push(archive.file);
+      report.bytes += bytes.byteLength;
     }
-    report.bytes += archive.bytes;
   }
   await placedOffline(lock, carried);
   const locked = new Set(lock.archives.map((archive) => archive.file));

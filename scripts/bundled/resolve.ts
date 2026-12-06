@@ -1,11 +1,13 @@
 import { buildBundle } from '@sim/bundled';
 import type { World } from '@sim/world';
-import { dayOf, lockOf, samePins, type BundledLock } from './lock';
+import type { IngredientPin } from './content';
+import { dayOf, lockOf, samePin, samePins, type BundledLock } from './lock';
 import { allowlisted, serveImageSources, serveUrls, type ReadUrl } from './sources';
 
 export type Resolution = {
   readonly today: () => Date;
   readonly committed: BundledLock | undefined;
+  readonly seen?: Map<string, readonly IngredientPin[]>;
 };
 
 export async function resolveLock(
@@ -24,9 +26,16 @@ export async function resolveLock(
       }
     },
   });
-  const fresh = lockOf(bundle, language, dayOf(resolution.today()));
+  const fresh = lockOf(bundle, language, dayOf(resolution.today()), resolution.seen);
   const { committed } = resolution;
-  return committed !== undefined && samePins(committed, fresh)
-    ? { ...fresh, resolved: committed.resolved }
-    : fresh;
+  if (committed === undefined) {
+    return fresh;
+  }
+  const kept = new Map(committed.archives.map((archive) => [archive.file, archive]));
+  const archives = fresh.archives.map((archive) => {
+    const locked = kept.get(archive.file);
+    return locked !== undefined && samePin(locked, archive) ? locked : archive;
+  });
+  const settled = { ...fresh, archives };
+  return samePins(committed, settled) ? { ...settled, resolved: committed.resolved } : settled;
 }
