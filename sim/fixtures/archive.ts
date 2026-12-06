@@ -25,6 +25,14 @@ function fixtureBurrito(release: FixtureRelease): BurritoFiles {
     publisher: release.publisher,
     resource: release.resource,
     commit: commitOf(release),
+    ...(release.upstream
+      ? {
+          upstream: release.upstream.map((source) => ({
+            repository: `${source.publisher}/${source.resource}`,
+            commit: commitOf(source),
+          })),
+        }
+      : {}),
     dateCreated: release.released,
     generator,
     language: {

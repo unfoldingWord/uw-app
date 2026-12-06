@@ -26,7 +26,7 @@ export function rawLicenceUrl(release: FixtureRelease): string {
   return `${door43}/${release.publisher}/${release.resource}/raw/tag/${release.tag}/LICENSE.md`;
 }
 
-export function commitOf(release: FixtureRelease): string {
+export function commitOf(release: Pick<FixtureRelease, 'publisher' | 'resource' | 'tag'>): string {
   const key = `${release.publisher}/${release.resource}@${release.tag}`;
   return `${md5Hex(utf8(key))}${md5Hex(utf8(key.split('').reverse().join(''))).slice(0, 8)}`;
 }

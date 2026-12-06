@@ -123,6 +123,14 @@ export const storyWordLinks: HelpsTable = {
   ],
 };
 
+export const storyWordLinksIntoPayload: HelpsTable = {
+  header: wordLinksHeader,
+  rows: [
+    ['1:1', 'aoaa', 'keyterm', 'God', '1', './payload/kt/god.md'],
+    ['2:1', 'aoab', 'keyterm', 'love', '1', './payload/kt/love.md'],
+  ],
+};
+
 export const bookQuestions: Readonly<Record<string, HelpsTable>> = {
   RUT: {
     header: questionsHeader,

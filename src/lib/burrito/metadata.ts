@@ -41,6 +41,7 @@ export type BurritoMetadata = {
   readonly idAuthorities?: Readonly<Record<string, { readonly id: string; readonly name: LocalizedText }>>;
   readonly identification: {
     readonly primary?: Readonly<Record<string, Readonly<Record<string, Revision>>>>;
+    readonly upstream?: Readonly<Record<string, readonly Readonly<Record<string, Revision>>[]>>;
     readonly name: LocalizedText;
     readonly description?: LocalizedText;
     readonly abbreviation: LocalizedText;

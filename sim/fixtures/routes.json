@@ -140,6 +140,11 @@
     "contentType": "application/zip"
   },
   {
+    "url": "https://git.door43.org/unfoldingWord/qaa_obs-twl/sb/v2.zip",
+    "file": "sb/unfoldingWord/qaa_obs-twl/v2.zip",
+    "contentType": "application/zip"
+  },
+  {
     "url": "https://cdn.door43.org/obs/jpg/360px/obs-en-01-01.jpg",
     "file": "assets/cdn/obs-en-01-01.jpg",
     "contentType": "image/jpeg"

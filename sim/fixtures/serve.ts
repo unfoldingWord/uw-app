@@ -9,7 +9,7 @@ import {
   catalogSearchUrl,
 } from './catalog.ts';
 import { fixtureResponses, type FixtureResponse } from './load.ts';
-import { fixtureReleases, type FixtureRelease } from './releases.ts';
+import { fixtureReleases, regeneratedReleases, type FixtureRelease } from './releases.ts';
 
 export type FixtureCatalog = {
   releases(): readonly FixtureRelease[];
@@ -92,7 +92,9 @@ export function serveFixtures(network: MemoryNetwork): FixtureCatalog {
       if (current === undefined) {
         throw new Error(`the fixture catalog has no ${publisher}/${resource}`);
       }
-      const next: FixtureRelease = { ...current, tag };
+      const next: FixtureRelease = regeneratedReleases.find(
+        (release) => release.publisher === publisher && release.resource === resource && release.tag === tag,
+      ) ?? { ...current, tag };
       const archive = fixtureArchive(next);
       archives.set(keyOf(publisher, resource, tag), archive);
       network.serve(burritoArchiveUrl(next), {
@@ -108,7 +110,7 @@ export function serveFixtures(network: MemoryNetwork): FixtureCatalog {
       if (published !== undefined) {
         return published.slice();
       }
-      const release = fixtureReleases.find(
+      const release = [...fixtureReleases, ...regeneratedReleases].find(
         (item) => item.publisher === publisher && item.resource === resource && item.tag === tag,
       );
       const url = release === undefined ? undefined : burritoArchiveUrl(release);
