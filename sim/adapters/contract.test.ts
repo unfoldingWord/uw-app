@@ -20,6 +20,7 @@ const escapingUrl = 'https://git.door43.org/unfoldingWord/qaa_ult/sb/escape.zip'
 const contractClip = { kind: 'file', path: 'contract/clip.mp3' } as const;
 const fixtureBody = new TextEncoder().encode('a burrito archive of some length');
 const carriedBody = new TextEncoder().encode('an archive the app carries inside it');
+const lockedApproximateBytes = carriedBody.byteLength + 2;
 const carried = {
   file: 'qaa_ult.zip',
   pack: 'language:qaa',
@@ -32,7 +33,7 @@ const carried = {
   title: 'Fixture Literal Text',
   subject: 'Aligned Bible',
   published: '2026-09-01T00:00:00Z',
-  bytes: carriedBody.byteLength,
+  bytes: lockedApproximateBytes,
 } as const;
 
 function memorySubject(index: number): ContractSubject {
