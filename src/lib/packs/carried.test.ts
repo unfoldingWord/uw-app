@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BundledArchive } from '../ports';
-import { carriedMissing, carriedRelease, compareTags } from './carried';
+import { carriedMissing, carriedRelease } from './carried';
 import type { InstalledBurrito, InstalledPack } from './types';
 
 function archive(resource: string, tag: string): BundledArchive {
@@ -55,16 +55,17 @@ describe('the carried archives a pack still lacks (ON-5, LA-7)', () => {
     ]);
   });
 
-  it('counts a release at the carried tag or newer as present, and never downgrades it', () => {
+  it('counts a release of the carried resource at any tag as present, so placement never moves a tag', () => {
     expect(carriedMissing(carried, holding(burrito('qaa_ult', 'v2'), burrito('qaa_tn', 'v10')))).toEqual([]);
+    expect(carriedMissing(carried, holding(burrito('qaa_ult', 'v1'), burrito('qaa_tn', 'v1')))).toEqual([]);
   });
 
-  it('places the carried release over an older one, and treats another publisher as a different resource', () => {
+  it('treats the same resource from another publisher as a different resource', () => {
     const found = carriedMissing(
       carried,
       holding(burrito('qaa_ult', 'v1'), burrito('qaa_tn', 'v2', 'Other')),
     );
-    expect(found.map((item) => item.resource)).toEqual(['qaa_ult', 'qaa_tn']);
+    expect(found.map((item) => item.resource)).toEqual(['qaa_tn']);
   });
 
   it('names a missing carried archive as the release a screen lists', () => {
@@ -76,15 +77,5 @@ describe('the carried archives a pack still lacks (ON-5, LA-7)', () => {
       row: 'notes',
       archiveUrl: 'https://git.door43.org/unfoldingWord/qaa_tn/sb/v2.zip',
     });
-  });
-});
-
-describe('the order of release tags', () => {
-  it('reads the numbers in a tag as numbers', () => {
-    expect(compareTags('v2', 'v10')).toBeLessThan(0);
-    expect(compareTags('v10', 'v9')).toBeGreaterThan(0);
-    expect(compareTags('v1.2.0', 'v1.10.0')).toBeLessThan(0);
-    expect(compareTags('v007', 'v7')).toBe(0);
-    expect(compareTags('v1', 'v1')).toBe(0);
   });
 });

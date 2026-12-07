@@ -3,6 +3,34 @@
 What actually ran, append-only, newest first. Each entry says what was run, what was observed, and what was
 not verified.
 
+## 2026-12-07 Placement leaves an installed release alone, and a request made during placement is reconciled (ON-5, LA-7), sim only
+
+Node v22.23.5. Nothing ran on a phone, an emulator or EAS. Two review findings on the bundled-English pull request,
+both reproduced here before the fix.
+
+- **Red:** `ON-5.formation-asked-for-during-placement-is-installed` failed at "the formation the reader asked for
+  is on the phone": `installFromCatalog('language:qaa', { withRows: ['formation'] })` made while `placeBundled()`
+  ran returned the placement's `ok` and no formation burrito existed. `LA-7.an-older-installed-release-stays-when-the-app-carries-a-newer-one`
+  failed at "nothing is placed over the language already on the phone": with `qaa_tn` v1 from the catalog and v2
+  carried, `placeBundled()` alone installed v2 (`PackInstallStarted` source `bundled`, releases `qaa_tn` v2).
+  `src/lib/packs/carried.test.ts` (any tag counts as present; another publisher is a different resource) failed 2 of
+  5 against the old `carriedMissing`.
+- **Green:** a catalog request that waits for placement now runs through `installFromCatalog` with its own options
+  afterwards, so missing catalog releases and requested optional rows are installed; offline the formation request
+  ends `ok: false` with `PackFailed` `http.offline` on `qaa_obs-tf` while the carried pack is in place.
+  `carriedMissing` counts a burrito of the same publisher and resource at any tag as present, so placement fills
+  only resources that never arrived and marks the pack; tags move only through `update`. `compareTags` lost its
+  only caller and was deleted (grepped the repo: only its own test referenced it). `ON-5.another-language-after-the-carried-one`
+  still passes.
+- **Decision:** `updates()` still offers only what the stored catalog lists. Offering a newer carried release when
+  the catalog is unreachable would need `update` to install from the Bundled source, a new path with no screen
+  asking for it, so it was left out.
+- **Verify:** `npm run verify` online, from a copy outside `/home/user/uw-app`: 975 tests in 102 files, knip,
+  9 checks, `sim: 88 scenarios, 88 passed, 0 failed`, trace 52 Must 0 unproven, contract 22 fixtures and every
+  live release ok but the known `en_obs-tf` gap, `bundle` Android and iOS pass with 14 stand-in archives.
+- **Not verified:** a phone or EAS build; an existing installation actually upgrading to a build with carried
+  content (the scenario stands in for it by installing from the catalog before the first placement).
+
 ## 2026-12-06 The bundled lock also pins metadata.json, so provenance cannot change unnoticed (ON-5), sim, live lock and fetch only
 
 Node v22.23.5. Nothing ran on a phone, an emulator or EAS, and the `bundled` workflow was not run. Review found

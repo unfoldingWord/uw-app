@@ -391,9 +391,8 @@ export const packsModule = defineModule<PacksApi>({
     }
 
     async function afterPlacing(pack: PackId, options: CatalogInstallOptions): Promise<InstallOutcome> {
-      const outcomes = await placeBundled();
-      const placed = outcomes.find((outcome) => outcome.ok && outcome.pack.pack === pack);
-      return placed ?? installFromCatalog(pack, options);
+      await placeBundled();
+      return installFromCatalog(pack, options);
     }
 
     function installCarriedOrFromCatalog(
