@@ -3,6 +3,114 @@
 What actually ran, append-only, newest first. Each entry says what was run, what was observed, and what was
 not verified.
 
+## 2026-12-07 A removal made while a request waits on placement stays removed (ON-5), sim only
+
+Node v22.23.5. Nothing ran on a phone, an emulator or EAS. Review found a regression from the entry below: a
+request that waited on placement ran the catalog path even when the leader had removed the language in the
+meantime, so the language came back and was downloaded again. Reproduced here before the fix.
+
+- **Red:** `ON-5.a-removal-while-a-request-waits-on-placement-stays-removed` failed at "the removed language does
+  not come back": `placeBundled()` and `installFromCatalog('language:qaa')` started together, `remove` called from
+  `onChange` once the language was placed; `remove` returned ok, then a catalog `PackInstalled` of 11 resources
+  (`source` `catalog`) put `language:qaa` back.
+- **Green:** `packs.ts` counts removals per pack; a request that waited on placement returns the placement's outcome
+  when the pack was removed while it waited and is no longer installed (or `pack.not-found`, with its `Failure`
+  event, when there is no placement outcome), and runs the catalog path otherwise. The same scenario then shows a
+  later request after a restart still installs the removed language from the catalog. The reviewer's scratch
+  variants (formation during placement online and offline, request then remove) give the same results as before
+  the change; `ON-5.formation-asked-for-during-placement-is-installed` and `ON-5.another-language-after-the-carried-one`
+  still pass.
+- **Verify:** `npm run verify` online, from a copy outside `/home/user/uw-app`: 976 tests in 102 files,
+  `sim: 89 scenarios, 89 passed, 0 failed`, trace 52 Must 0 unproven, contract 22 fixtures and the live catalog,
+  `bundle` Android and iOS pass with 14 stand-in archives.
+- **Not verified:** a phone or EAS build. Not addressed: a formation request made offline before the catalog was
+  ever refreshed still returns `ok` without formation. A scratch scenario (not kept) showed the plain catalog path
+  gives the same `ok` after placement has finished, so it is the catalog path's answer when no catalog is stored,
+  not something the wait introduces.
+
+## 2026-12-07 Placement leaves an installed release alone, and a request made during placement is reconciled (ON-5, LA-7), sim only
+
+Node v22.23.5. Nothing ran on a phone, an emulator or EAS. Two review findings on the bundled-English pull request,
+both reproduced here before the fix.
+
+- **Red:** `ON-5.formation-asked-for-during-placement-is-installed` failed at "the formation the reader asked for
+  is on the phone": `installFromCatalog('language:qaa', { withRows: ['formation'] })` made while `placeBundled()`
+  ran returned the placement's `ok` and no formation burrito existed. `LA-7.an-older-installed-release-stays-when-the-app-carries-a-newer-one`
+  failed at "nothing is placed over the language already on the phone": with `qaa_tn` v1 from the catalog and v2
+  carried, `placeBundled()` alone installed v2 (`PackInstallStarted` source `bundled`, releases `qaa_tn` v2).
+  `src/lib/packs/carried.test.ts` (any tag counts as present; another publisher is a different resource) failed 2 of
+  5 against the old `carriedMissing`.
+- **Green:** a catalog request that waits for placement now runs through `installFromCatalog` with its own options
+  afterwards, so missing catalog releases and requested optional rows are installed; offline the formation request
+  ends `ok: false` with `PackFailed` `http.offline` on `qaa_obs-tf` while the carried pack is in place.
+  `carriedMissing` counts a burrito of the same publisher and resource at any tag as present, so placement fills
+  only resources that never arrived and marks the pack; tags move only through `update`. `compareTags` lost its
+  only caller and was deleted (grepped the repo: only its own test referenced it). `ON-5.another-language-after-the-carried-one`
+  still passes.
+- **Decision:** `updates()` still offers only what the stored catalog lists. Offering a newer carried release when
+  the catalog is unreachable would need `update` to install from the Bundled source, a new path with no screen
+  asking for it, so it was left out.
+- **Verify:** `npm run verify` online, from a copy outside `/home/user/uw-app`: 975 tests in 102 files, knip,
+  9 checks, `sim: 88 scenarios, 88 passed, 0 failed`, trace 52 Must 0 unproven, contract 22 fixtures and every
+  live release ok but the known `en_obs-tf` gap, `bundle` Android and iOS pass with 14 stand-in archives.
+- **Not verified:** a phone or EAS build; an existing installation actually upgrading to a build with carried
+  content (the scenario stands in for it by installing from the catalog before the first placement).
+
+## 2026-12-06 The bundled lock also pins metadata.json, so provenance cannot change unnoticed (ON-5), sim, live lock and fetch only
+
+Node v22.23.5. Nothing ran on a phone, an emulator or EAS, and the `bundled` workflow was not run. Review found
+that lock version 2 accepted an `en_obs.zip` whose `metadata.json` named another title, an "All rights reserved"
+licence and French, and an `en_obs_twl.zip` with those edits and a reset ingredient scope; both reproduced here
+against the real fetched archives (`fetchBundled` on `en_obs`, `en_obs_twl` and `en_tw`: ACCEPTED, 3 written).
+
+- **Red:** `scripts/bundled/content.test.ts` (8 new cases: another title, licence statement, language or
+  ingredient scope is drift for the lock and refused by fetch) and `bundled.test.ts` (a lock with no or malformed
+  metadata digests, or version 2, is refused) failed against lock version 2.
+- **Green:** lock version 3 adds one sha256 per top-level `metadata.json` section, keys sorted, leaving out only
+  `meta.generator` and `meta.dateCreated`; the converter-only case now also rewrites `dateCreated` and reorders the
+  sections and is still accepted with the lock text and date unchanged. The two reviewer edits are now refused:
+  "metadata.json differs in copyright, identification, languages".
+- **Lock, live:** `npm run bundled:lock` against git.door43.org: 14 archives, about 73.6 MB, every release, commit,
+  upstream and ingredients digest the same as version 2; only the metadata digests were added. A second run:
+  `content unchanged since then`. `src/platform/bundled-archives.ts` did not change.
+- **Fetch, live:** `npm run bundled:fetch` from an empty `content/bundled/`: 14 fetched (73.6 MB), verified and
+  placed offline in the sim.
+- **Verify:** `npm run verify` online, from a copy outside `/home/user/uw-app` (inside it Vitest resolves the
+  parent checkout's tsconfig, which has no `node_modules`), with the real archives: 974 tests in 102 files, knip,
+  9 checks, `sim: 86 scenarios, 86 passed, 0 failed`, trace 52 Must 0 unproven, contract 22 fixtures and every
+  live release ok but the known `en_obs-tf` gap, `bundle` Android and iOS pass with 14 carried archives.
+- **Not verified:** a phone or EAS build; the `bundled` workflow summary as rendered on GitHub.
+
+## 2026-12-06 The bundled lock pins content, not zip bytes (go-rc2sb v0.9.1, ON-5), sim, live lock and fetch only
+
+Node v22.23.5. Nothing ran on a phone, an emulator or EAS, and the `bundled` workflow was not run. Door43
+regenerated every `/sb/` archive under `go-rc2sb` v0.9.1, so every sha256 in lock version 1 failed.
+
+- **Red:** `scripts/bundled/content.test.ts` (13 cases) failed against the sha256 lock: `driftOf` did not exist,
+  and fetch refused a changed, added or removed ingredient and a moved primary revision only as "is N bytes, and
+  the lock pins M", not by what changed. `bundled.test.ts` "fails loudly" (last zip byte flipped) now passes the
+  pins with the same content, so it was removed; the content cases replace it.
+- **Green:** lock version 2 pins each archive's primary repository and revision, upstream revisions, ingredient
+  count and a sha256 over the sorted path, md5 and size of every ingredient; size is approximate and gates
+  nothing. A converter-only rewrite is accepted by fetch and leaves the lock text and date unchanged; content and
+  revision changes are drift and refused; an ingredient whose bytes no longer match its md5 is refused by the
+  content contract.
+- **Lock, live:** `npm run bundled:lock` against git.door43.org pinned 14 archives, about 73.6 MB (was 70.9).
+  `en_ta`, `en_tn`, `en_tq`, `en_tw`, `en_twl`, `en_ult` and `en_ust` moved from v91 to v92 (new releases);
+  `en_obs-twl` v3 kept its commit but its content changed (965 ingredients, the Words payload embedded, upstream
+  `unfoldingWord/en_tw` 2c41a0a); `en_obs` v9, `en_obs-sn` v5, `en_obs-sq` v4, `en_obs-tn` v13, `en_obs-tq` v10
+  and the Image Pack kept tag and commit with sizes within 2 bytes. Whether their ingredients equal the v0.9.0
+  archives is not proven: those bytes are gone and lock version 1 held only sha256. A second `bundled:lock` wrote
+  both files byte for byte again, `content unchanged since then`, so the Image Pack build is deterministic.
+- **Fetch, live:** `npm run bundled:fetch`: 14 archives (73.6 MB) verified by pins and the content contract and
+  placed offline in the sim.
+- **Verify:** `npm run verify` online, from a copy outside `/home/user/uw-app`, with the real archives in
+  `content/bundled/`: 966 tests in 102 files, knip, checks, `sim: 86 scenarios, 86 passed, 0 failed`, trace 52 Must
+  with 0 unproven, contract 22 fixture burritos 0 failed and live 322 entries (`en_obs-twl` v3 ok), both bundles
+  with 14 carried archives.
+- **Not verified:** `verify` without the archives (stand-ins), the `bundled.yml` summary on GitHub, any device or
+  EAS build.
+
 ## 2026-12-06 Story helps told by OBS.tsv, not by scope (go-rc2sb v0.9.1, en_obs-twl v3), sim and live contract only
 
 Node v22.23.5. Nothing ran on a phone. `go-rc2sb` v0.9.1 now scopes `en_obs-twl` v3's `OBS.tsv` to Bible books,
@@ -25,6 +133,102 @@ validator took it for book Word Links and refused it (`pack.invalid-burrito`, CI
 - **CI:** `shots.yml` pinned to `ubuntu-24.04` (run 46829175967 failed installing Chromium on `ubuntu-26.04`).
 - **Not verified:** the story reader on a device or in web shots; the `device.yml` Android job on `ubuntu-26.04`
   (its last run there failed on an earlier, branch-only step).
+
+## 2026-12-02 A removal while placement is running stays removed (ON-5, second review of PR #115), sim only
+
+Node v22. Nothing ran on a phone or an emulator.
+
+- **Red:** `ON-5.a-removal-during-placement-stays-removed` starts `placeBundled()` and `remove(language:qaa)`
+  together, so the removal enters the serial queue before placement does. On d9f3555 it failed with "placement does
+  not put the removed language back" in each of its three cases, each run alone: a pack partial and waiting for a
+  retry, a whole pack whose mark was never written, and a pack downloaded from the catalog before the app carried it.
+  In each, placement installed every carried archive again and marked the pack.
+- **Green:** placement now skips a pack inside the serial queue once it is marked or removed. The scenario passes.
+  `npm run verify` ran check, typecheck, `Tests 947 passed (947)`, unused, checks, `sim: 85 scenarios, 85 passed, 0
+  failed` and trace (52 Must, 0 unproven), then stopped at `contract` on the same live `unfoldingWord/en_obs-twl v3`
+  failure recorded below on the base commit. `npm run bundle` run on its own passed for Android and iOS.
+- **Not verified:** the launch-time race on a device, where `app/_layout.tsx` starts placement without awaiting it.
+
+## 2026-12-02 Partial carried placement and removal after a lost mark (ON-5, review of PR #115), sim only
+
+Node v22. Nothing ran on a phone or an emulator.
+
+- **Red:** `ON-5.a-carried-resource-that-fails-is-placed-on-the-next-start` failed at its first status check
+  (`true !== false`: the notes archive replaced with invalid bytes, placed offline, and `status('qaa')` reported
+  complete). `ON-5.a-removal-stays-when-the-placed-mark-was-not-written` failed with "the removed language is not
+  put back" (the bundled mark refused by `db.failWrites`, the language removed, restarted, and placed again).
+  `src/lib/packs/carried.test.ts` failed to load before `carried.ts` existed.
+- **Green:** placement now installs only the carried archives a pack lacks (a release at the carried tag or newer
+  counts as present) and marks the pack only once none is missing; removing a carried pack writes the mark in the
+  same transaction as the deletion; status lists a carried resource that did not arrive as missing. Both scenarios,
+  the transient stories and helps case, the other ON-5 and LA-7 scenarios, and the unit tests pass. `npm run verify`
+  ran check, typecheck, 946 tests, unused, checks, `sim: 84 scenarios, 84 passed, 0 failed` and trace (52 Must, 0
+  unproven), then stopped at `contract` on a live release: `unfoldingWord/en_obs-twl v3` has a TSV ingredient whose
+  scope names more than one book. The same failure was observed on the base commit 28e8867, so it is not this change.
+  `npm run bundle` run on its own passed for Android and iOS.
+- **Not verified:** no carried archive was opened on a device; there is no per-resource removal in the app (grepped),
+  so none is covered.
+
+## 2026-12-02 The bundled lock keeps its date while the pins are unchanged, tests only
+
+Node v22. `npm run bundled:lock` was not run against the live Door43 catalog and the `bundled` workflow was not
+run, so the live resolution and the step summary are unobserved; the committed lock and its archives are untouched.
+
+- **Red:** a new case in `scripts/bundled/bundled.test.ts` resolves the fixture catalog for `qaa` on 2026-11-06,
+  then again on 2026-12-02 with the first lock as committed. Observed red: the later lock carried a new
+  `resolved`, so the lock text differed (2 failed, 7 passed).
+- **Green:** `resolveLock` takes an injected clock and the committed lock, and keeps the committed date when the
+  language and every archive are unchanged; a changed pin still takes the day's date. `bundled-archives.ts`
+  carries no date. `npm run verify` online ran every step green (939 tests, 82 scenarios, trace, both bundles)
+  except the live half of `npm run contract`: the catalog's `unfoldingWord/en_obs-twl` v3 fails the contract (a
+  TSV ingredient whose scope names no single book), which no file of this change touches. With the network
+  refused, `npm run verify` is green end to end, `live: skipped, offline`.
+
+## 2026-11-06 English inside the app (ON-5, decisions 105 and 106), sim, checks and a live fetch only
+
+Node v22. Nothing ran on a phone, an emulator or a simulator, and no EAS or Gradle build ran. The expo-asset
+adapter has never opened a carried archive on a device, no APK was built, so its size and its `native-code` line
+(arm64-v8a and armeabi-v7a only) are unobserved, and the two device flows (`english-ready-offline.yaml`, the
+rewritten `download-language.yaml`) have never run.
+
+- **Scenarios:** `ON-5.english-ready-offline-on-first-launch`, `ON-5.removed-language-is-not-put-back`,
+  `ON-5.failed-placement-fails-loudly` and `LA-7.catalog-update-replaces-a-bundled-release` pass. They were written
+  before the code by an earlier session whose red runs were lost with its container, so their red is not recorded
+  here. The stand-in case in `scripts/bundled/bundled.test.ts` (every stand-in its own bytes, because Metro keeps
+  one asset per content hash and the first verify bundled 1 archive of 14) was observed red, then green.
+- **Lock, live:** `npm run bundled:lock` against git.door43.org rewrote `content/bundled.lock.json` and
+  `src/platform/bundled-archives.ts` byte for byte as committed: 14 archives for English, 70.9 MB, ULT, UST, tn,
+  tq, tw, twl and ta at v91, `en_obs` v9 with its five helps, and the Image Pack built from `en_obs` v9 (37.8 MB).
+- **Fetch, live:** `npm run bundled:fetch`: 14 archives fetched, verified by size, sha256 and the content contract,
+  and placed offline in the sim with story 1 showing a picture, in 29 s. The archives unpack to 278.6 MB.
+- **Bundle with the real archives:** `npm run bundle`: both exports pass and carry 14 zip assets.
+- **Device CI follow-up (run 42306401519, Android):** the optional pass failed on both attempts. Observed in the
+  logcat: the emulator's `livelock` watchdog killed `adbd` after an adb `sh` sat as a zombie for 600 s, which drops
+  the Maestro driver; `download-language` was still waiting for Kiswahili (682 s and 573 s), and the two flows after
+  it failed only because `adbd` was gone. At the search screenshot, a minute after launch, Story pictures were still
+  offered as a download, so the carried Image Pack was not yet placed. `ON-5.another-language-after-the-carried-one`
+  then reproduced in the sim, red: choosing a language while the carried pictures were being placed queued a catalog
+  build of the Image Pack ahead of them. `installFromCatalog` now joins the placement for a carried pack still
+  being placed; the scenario is green. That this is what held the emulator is inferred, not observed on a device.
+  The Kiswahili wait is 480 s, under the watchdog, so a failure leaves a screenshot and the next flows run.
+- **Device CI on 561db3b (run 42313856756, Android):** `english-ready-offline.yaml` passed (37 s) and the Arabic and
+  reduced-blur flows passed, so the watchdog no longer cuts the pass short. `download-language` failed both passes
+  after the full 480 s. Its failure screenshot shows Kiswahili installed: the row reads Offline, Story pictures read
+  Offline, and storage lists Kiswahili at 209 KB. The flow waited on the Languages screen for the Home line
+  "resources ready offline in Kiswahili", which only Home shows; choosing a language keeps Languages open, as it
+  does on `main`. The flow now closes Languages before that wait. The rerun is not yet observed.
+- **Device CI on c978893 (run for #115, Android and iOS):** on Android every flow passed on its first pass, among
+  them `english-ready-offline` (41 s) and `download-language` (64 s). On iOS `english-ready-offline` failed once
+  and passed once, and `download-language` passed once and failed once, both on the wait for "resources ready
+  offline in English": the failure screenshots show Home reading "13 resources ready offline in en". English was
+  placed, but every language name came from the catalog, which had not loaded, so Home showed the code. The Arabic
+  flow failed both iOS passes on `"App language" is visible`, as it does on `main` (5c425e5), so it is not this
+  change's. `ON-5.english-ready-offline-on-first-launch` now asserts the Home line names English offline: observed
+  red, then green once `catalog.nameOf` falls back to the DCS names and then the built-in table. The iOS rerun is
+  not yet observed.
+- **Verify without the archives** (as CI runs it): `npm run verify` green with a private `TMPDIR`: 936 tests in
+  100 files, 9 checks, 81 of 81 scenarios, trace 52 Must requirements with 0 unproven, 21 fixture burritos, both
+  bundles with stand-ins and 14 carried archives, none from `sim/`. `knip` passes with and without the archives.
 
 ## 2026-11-05 Copy verses (#84) and the sheet on web, sim, checks and web shots only
 

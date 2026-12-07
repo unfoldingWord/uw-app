@@ -12,8 +12,10 @@ import {
 } from '../domain/pack';
 import { refOf, resourceKey, type ReleaseRef } from '../domain/release';
 import { defineModule } from '../module';
-import type { PickedFile } from '../ports';
+import type { BundledArchive, PickedFile } from '../ports';
+import { carriedMissing, carriedRelease, type MissingRelease } from './carried';
 import {
+  bundledOffer,
   catalogOffer,
   catalogReplacements,
   createInstaller,
@@ -22,8 +24,14 @@ import {
   type Resolved,
 } from './install';
 import { defaultReleases, missingReleases, optionalReleases, updatesOf } from './plan';
-import { fromCatalog, fromFile, type PackPlan, type PackSource } from './source';
-import { deleteInstalledPack, packTables, readInstalledPacks } from './store';
+import { fromBundled, fromCatalog, fromFile, type PackPlan, type PackSource } from './source';
+import {
+  deleteInstalledPack,
+  packTables,
+  readBundledPacks,
+  readInstalledPacks,
+  writeBundledPack,
+} from './store';
 import { inboxDirectory, recoverPacks } from './layout';
 import { removeIfPresent } from './tree';
 import type {
@@ -41,7 +49,7 @@ export type LanguageStatus = {
   language: string;
   pack: PackId;
   installed: readonly InstalledBurrito[];
-  missing: readonly CatalogRelease[];
+  missing: readonly MissingRelease[];
   updates: readonly ResourceUpdate[];
   failed: readonly FailedRelease[];
   failure: FailureCode | undefined;
@@ -61,6 +69,8 @@ export type PacksApi = {
   confirmReplace(): Promise<InstallOutcome>;
   declineReplace(): Promise<void>;
   installFromCatalog(pack: PackId, options?: CatalogInstallOptions): Promise<InstallOutcome>;
+  bundled(): readonly PackId[];
+  placeBundled(): Promise<readonly InstallOutcome[]>;
   update(pack: PackId): Promise<InstallOutcome>;
   remove(pack: PackId): Promise<RemoveOutcome>;
   installed(): readonly InstalledPack[];
@@ -111,6 +121,8 @@ export const packsModule = defineModule<PacksApi>({
     const progress = new Map<string, InstallProgress>();
     const failures = new Map<PackId, readonly FailedRelease[]>();
     const lastFailure = new Map<PackId, FailureCode>();
+    const settled = new Set<PackId>();
+    const removals = new Map<PackId, number>();
     const listeners = new Set<() => void>();
     const notify = (): void => {
       for (const listener of listeners) {
@@ -297,6 +309,112 @@ export const packsModule = defineModule<PacksApi>({
       });
     }
 
+    const bundledPacks = (): PackId[] => [
+      ...new Set(ports.bundled.archives().map((archive) => archive.pack)),
+    ];
+
+    const carriedArchives = (pack: PackId): BundledArchive[] =>
+      ports.bundled.archives().filter((archive) => archive.pack === pack);
+
+    const carriedLacking = (pack: PackId): BundledArchive[] =>
+      carriedMissing(carriedArchives(pack), installed.get(pack));
+
+    async function markBundled(pack: PackId): Promise<void> {
+      try {
+        await ports.db.transaction((transaction) => writeBundledPack(transaction, pack));
+        settled.add(pack);
+      } catch (error) {
+        await context.emit({
+          type: 'Failure',
+          payload: { code: failureCodeOf(error), context: { pack, step: 'bundled' } },
+        });
+      }
+    }
+
+    async function markIfWhole(pack: PackId): Promise<void> {
+      if (installed.has(pack) && carriedLacking(pack).length === 0) {
+        await markBundled(pack);
+      }
+    }
+
+    function placeOne(pack: PackId): Promise<InstallOutcome | undefined> {
+      return serial(async () => {
+        if (settled.has(pack)) {
+          return undefined;
+        }
+        const lacking = carriedLacking(pack);
+        if (lacking.length === 0) {
+          await markBundled(pack);
+          return undefined;
+        }
+        const outcome = await installNow(fromBundled(lacking), { pack });
+        await markIfWhole(pack);
+        return outcome;
+      });
+    }
+
+    async function placeAll(): Promise<InstallOutcome[]> {
+      let placed: ReadonlySet<PackId>;
+      try {
+        placed = await readBundledPacks(ports.db);
+        placed.forEach((pack) => settled.add(pack));
+      } catch (error) {
+        await context.emit({
+          type: 'Failure',
+          payload: { code: failureCodeOf(error), context: { step: 'bundled' } },
+        });
+        return [];
+      }
+      const outcomes: InstallOutcome[] = [];
+      for (const pack of bundledPacks()) {
+        if (placed.has(pack)) {
+          continue;
+        }
+        const outcome = await placeOne(pack);
+        if (outcome !== undefined) {
+          outcomes.push(outcome);
+        }
+      }
+      return outcomes;
+    }
+
+    let placing: Promise<readonly InstallOutcome[]> | undefined;
+
+    function placeBundled(): Promise<readonly InstallOutcome[]> {
+      if (placing !== undefined) {
+        return placing;
+      }
+      const started = placeAll().finally(() => {
+        placing = undefined;
+      });
+      placing = started;
+      return started;
+    }
+
+    async function afterPlacing(pack: PackId, options: CatalogInstallOptions): Promise<InstallOutcome> {
+      const removalsBefore = removals.get(pack) ?? 0;
+      const outcomes = await placeBundled();
+      const removedWhileWaiting = (removals.get(pack) ?? 0) !== removalsBefore;
+      if (removedWhileWaiting && !installed.has(pack)) {
+        const placed = outcomes.find((outcome) => outcome.ok && outcome.pack.pack === pack);
+        if (placed !== undefined) {
+          return placed;
+        }
+        await context.emit({ type: 'Failure', payload: { code: 'pack.not-found', context: { pack } } });
+        return { ok: false, install: undefined, pack, code: 'pack.not-found' };
+      }
+      return installFromCatalog(pack, options);
+    }
+
+    function installCarriedOrFromCatalog(
+      pack: PackId,
+      options: CatalogInstallOptions = {},
+    ): Promise<InstallOutcome> {
+      const carriedAndPlacing =
+        placing !== undefined && !installed.has(pack) && bundledPacks().includes(pack);
+      return carriedAndPlacing ? afterPlacing(pack, options) : installFromCatalog(pack, options);
+    }
+
     async function updates(): Promise<readonly PackUpdate[]> {
       return updatesOf(await catalogReleases(), [...installed.values()]);
     }
@@ -325,12 +443,22 @@ export const packsModule = defineModule<PacksApi>({
           return { ok: false, pack, code: 'pack.not-found' };
         }
         await context.emit({ type: 'PackRemoved', payload: { pack } });
+        removals.set(pack, (removals.get(pack) ?? 0) + 1);
         installed.delete(pack);
         failures.delete(pack);
         lastFailure.delete(pack);
         notify();
+        const carried = bundledPacks().includes(pack);
         try {
-          await ports.db.transaction((transaction) => deleteInstalledPack(transaction, pack));
+          await ports.db.transaction(async (transaction) => {
+            await deleteInstalledPack(transaction, pack);
+            if (carried) {
+              await writeBundledPack(transaction, pack);
+            }
+          });
+          if (carried) {
+            settled.add(pack);
+          }
           await ports.files.remove(packDirectory(pack));
           return { ok: true, pack };
         } catch (error) {
@@ -345,7 +473,15 @@ export const packsModule = defineModule<PacksApi>({
       const pack = languagePackId(language);
       const releases = await catalogReleases();
       const current = installed.get(pack);
-      const missing = missingReleases(releases, pack, current);
+      const catalogMissing = missingReleases(releases, pack, current);
+      const listed = new Set(catalogMissing.map(resourceKey));
+      const carried =
+        current === undefined || settled.has(pack)
+          ? []
+          : carriedLacking(pack)
+              .filter((archive) => !listed.has(resourceKey(archive)))
+              .map(carriedRelease);
+      const missing: MissingRelease[] = [...catalogMissing, ...carried];
       const found = updatesOf(releases, current === undefined ? [] : [current])[0];
       const burritos = current?.burritos ?? [];
       const missingKeys = new Set(missing.map(resourceKey));
@@ -383,7 +519,9 @@ export const packsModule = defineModule<PacksApi>({
         importPicked,
         confirmReplace,
         declineReplace,
-        installFromCatalog,
+        installFromCatalog: installCarriedOrFromCatalog,
+        bundled: bundledPacks,
+        placeBundled,
         update,
         remove,
         installed: sortedPacks,
@@ -423,6 +561,11 @@ export const packsModule = defineModule<PacksApi>({
           roots = undefined;
         }
         try {
+          (await readBundledPacks(ports.db)).forEach((pack) => settled.add(pack));
+        } catch {
+          settled.clear();
+        }
+        try {
           await recoverPacks(ports.files, roots);
         } catch {
           return;
@@ -459,13 +602,28 @@ export const packsModule = defineModule<PacksApi>({
                 resourceKey(release) === resourceKey(ref) &&
                 release.tag === ref.tag,
             ) ?? refOf(ref);
+          const carried = ports.bundled.archives();
+          const offerOf = (ref: ReleaseRef) => {
+            const archive = carried.find(
+              (item) =>
+                item.pack === event.payload.pack &&
+                resourceKey(item) === resourceKey(ref) &&
+                item.tag === ref.tag,
+            );
+            return event.payload.source === 'bundled' && archive !== undefined
+              ? bundledOffer(ports, archive)
+              : catalogOffer(ports, choiceOf(ref));
+          };
           const resolved: Resolved = {
             kind: event.payload.source,
-            offers: event.payload.releases.map((ref) => catalogOffer(ports, choiceOf(ref))),
+            offers: event.payload.releases.map(offerOf),
             announce: false,
             replayed: true,
           };
-          await serial(() => installer.prepare(resolved, { pack: event.payload.pack }));
+          const outcome = await serial(() => installer.prepare(resolved, { pack: event.payload.pack }));
+          if (outcome.ok && event.payload.source === 'bundled') {
+            await markIfWhole(event.payload.pack);
+          }
         },
         PackRemoved: async (event) => {
           await remove(event.payload.pack);
