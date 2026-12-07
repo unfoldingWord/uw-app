@@ -10,8 +10,14 @@ const wordsResource = /_tw$/i;
 
 type Listed = ReadonlyMap<string, { size: number; md5: string }>;
 
+const linkRows: ReadonlySet<InstalledBurrito['row']> = new Set(['wordLinks', 'storyHelps']);
+
 export function isWordsBurrito(burrito: InstalledBurrito): boolean {
   return burrito.row === 'articles' && wordsResource.test(burrito.provenance.resource);
+}
+
+export function mayEmbedWords(burrito: InstalledBurrito): boolean {
+  return linkRows.has(burrito.row);
 }
 
 async function listedOf(files: Files, root: string): Promise<Listed> {

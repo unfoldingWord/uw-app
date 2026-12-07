@@ -44,6 +44,10 @@ function frameOf(reference: HelpsReference, story: number): number | undefined {
   return range?.start.chapter === story ? range.start.verse : undefined;
 }
 
+function wordSources(library: Library, language: string): readonly Entry[] {
+  return [...library.of(language, ['words']), ...library.of(language, ['storyWordLinks'])];
+}
+
 export async function assembleArticle(
   library: Library,
   id: string,
@@ -54,7 +58,8 @@ export async function assembleArticle(
   if (kind === undefined) {
     return undefined;
   }
-  for (const entry of library.of(language, [kind === 'word' ? 'words' : 'academy'])) {
+  const sources = kind === 'word' ? wordSources(library, language) : library.of(language, ['academy']);
+  for (const entry of sources) {
     const raw =
       kind === 'word' ? await wordArticle(library, entry, id) : await academyArticle(library, entry, id);
     if (raw === undefined) {
@@ -143,7 +148,9 @@ async function storyHelps(library: Library, language: string, story: number) {
       const frame = frameOf(row.reference, story);
       const article = wordLinkArticle(row.link);
       if (frame !== undefined && article !== undefined) {
-        const title = library.titleOf(language, { kind: 'article', id: article });
+        const title =
+          library.titleOf(language, { kind: 'article', id: article }) ??
+          (await wordArticle(library, entry, article))?.title;
         const link = {
           id: row.id,
           frame,

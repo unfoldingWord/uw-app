@@ -3,6 +3,29 @@
 What actually ran, append-only, newest first. Each entry says what was run, what was observed, and what was
 not verified.
 
+## 2026-12-06 Story helps told by OBS.tsv, not by scope (go-rc2sb v0.9.1, en_obs-twl v3), sim and live contract only
+
+Node v22.23.5. Nothing ran on a phone. `go-rc2sb` v0.9.1 now scopes `en_obs-twl` v3's `OBS.tsv` to Bible books,
+links `./payload/kt/god.md` and embeds the Words dictionary with `unfoldingWord/en_tw` named upstream; the
+validator took it for book Word Links and refused it (`pack.invalid-burrito`, CI verify run 46829176007).
+
+- **Red first:** `LA-2.story-word-links-either-shape` failed on the new fixture `qaa_obs-twl` v2 with
+  `pack.invalid-burrito`, then (validator fixed) on the embedded article stored twice beside `qaa_tw`, then
+  passed. Three new `validate.test.ts` cases failed against the old `flavors.ts`; the case that still refuses a
+  multi-book `tn_GEN.tsv` passed both before and after. The `corpus-dcs.test.ts` case for the new shape with no
+  Words installed failed on the missing title, then passed.
+- **Verify:** `npm run verify` green online with a private `TMPDIR`, from a copy of the worktree outside
+  `/home/user/uw-app` (inside it, vitest resolves `src/lib/**/*.test.ts` against the parent checkout's
+  `tsconfig.json`, which has no `node_modules`): 929 tests in 99 files, 9 checks, 78 of 78 scenarios, trace 51
+  Must with 0 unproven, contract 22 fixture burritos 0 failed, live 322 entries with `en_obs-twl` v3 `ok`
+  storyHelps, both bundles.
+- **Ingest:** `CI=true npm run contract` installed all 13 English defaults, `en_obs-twl@v3` 1.1 MB on the phone:
+  394 of its 963 embedded payload files match `en_tw` v92 by path, size and md5 and are kept once; the other
+  569 differ (it embeds `en_tw` at `2c41a0a`) and stay in the burrito.
+- **CI:** `shots.yml` pinned to `ubuntu-24.04` (run 46829175967 failed installing Chromium on `ubuntu-26.04`).
+- **Not verified:** the story reader on a device or in web shots; the `device.yml` Android job on `ubuntu-26.04`
+  (its last run there failed on an earlier, branch-only step).
+
 ## 2026-11-05 Copy verses (#84) and the sheet on web, sim, checks and web shots only
 
 Node v22. Nothing ran on a phone, an emulator or a simulator. The `expo-clipboard` adapter has never written to a

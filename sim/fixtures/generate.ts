@@ -13,7 +13,7 @@ import {
   rawLicenceUrl,
 } from './catalog.ts';
 import { fixtureArchive, licenceText } from './archive.ts';
-import { cdnImages, fixtureReleases } from './releases.ts';
+import { cdnImages, fixtureReleases, regeneratedReleases } from './releases.ts';
 
 export type FixtureRoute = { readonly url: string; readonly file: string; readonly contentType: string };
 
@@ -36,7 +36,7 @@ export async function generateFixtures(): Promise<Map<string, Uint8Array>> {
     { url: catalogSearchUrl, file: catalogFile, contentType: 'application/json' },
     { url: catalogLanguagesUrl, file: languagesFile, contentType: 'application/json' },
   ];
-  for (const release of fixtureReleases) {
+  for (const release of [...fixtureReleases, ...regeneratedReleases]) {
     const file = burritoArchiveFile(release);
     output.set(file, fixtureArchive(release));
     routes.push({ url: burritoArchiveUrl(release), file, contentType: 'application/zip' });

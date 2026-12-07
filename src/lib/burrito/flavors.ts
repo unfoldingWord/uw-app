@@ -53,6 +53,10 @@ const wordsRepositoryCode = 'tw';
 
 const storiesScope = 'OBS';
 
+const storyHelpsTsv = `${storiesScope}.tsv`;
+
+const storyHelpsRepositoryPrefix = 'obs-';
+
 export function isUsfm(ingredient: Pick<ListedIngredient, 'path' | 'entry'>): boolean {
   return usfmExtension.test(ingredient.path) && usfmMimeTypes.has(ingredient.entry.mimeType);
 }
@@ -223,6 +227,18 @@ function storyScopedTsv(ingredients: readonly ListedIngredient[]): boolean {
   );
 }
 
+function storyHelpsFile(ingredients: readonly ListedIngredient[]): boolean {
+  return ofType(ingredients, mimeTypes.tsv).some((ingredient) => ingredient.path === storyHelpsTsv);
+}
+
+function storyHelpsRepository(context: RowContext): boolean {
+  return repositoryCode(context.repository)?.startsWith(storyHelpsRepositoryPrefix) ?? false;
+}
+
+function isStoryHelps(ingredients: readonly ListedIngredient[], context: RowContext): boolean {
+  return storyHelpsFile(ingredients) || storyHelpsRepository(context) || storyScopedTsv(ingredients);
+}
+
 function payloadArticles(ingredients: readonly ListedIngredient[]): ListedIngredient[] {
   return ofType(ingredients, mimeTypes.markdown).filter((ingredient) =>
     ingredient.path.startsWith(wordsPayloadDirectory),
@@ -361,7 +377,7 @@ export const pinnedRows: readonly ContractRow[] = [
         resource: 'Story helps',
         flavorType: 'parascriptural',
         flavors: ['x-bcvnotes', 'x-bcvquestions', 'x-bcvarticles'],
-        appliesTo: storyScopedTsv,
+        appliesTo: isStoryHelps,
         check: oneStoryTsv,
       },
       {

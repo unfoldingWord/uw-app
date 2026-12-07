@@ -275,6 +275,55 @@ describe('corpus over the release shapes observed from go-rc2sb v0.5.0 (CI run 3
     expect(twl?.provenance.licence).toBe('Copyright © 2021 by unfoldingWord, CC BY-SA 4.0');
   });
 
+  it('reads OBS word links scoped to Bible books from the dictionary they embed when no Words is installed', async () => {
+    const phone = await device();
+    await importShape(phone, {
+      resource: 'qad_obs',
+      flavorType: 'gloss',
+      flavor: 'textStories',
+      abbreviation: 'OBS',
+      name: 'Fixture Open Bible Stories',
+      statement: 'Copyright © 2023 by unfoldingWord',
+      ingredients: [{ ...text('content/01.md', story, mimeTypes.markdown), scope: { GEN: ['1-2'] } }],
+    });
+    await importShape(phone, {
+      resource: 'qad_obs-twl',
+      flavorType: 'parascriptural',
+      flavor: 'x-bcvarticles',
+      abbreviation: 'OBSTWL',
+      name: 'Fixture OBS Translation Words Links',
+      statement: 'Copyright © 2021 by unfoldingWord',
+      ingredients: [
+        {
+          ...text(
+            'OBS.tsv',
+            `${twlHeader}\n1:1\taoaa\tkeyterm\tGod\t1\t./payload/kt/god.md\n`,
+            mimeTypes.tsv,
+          ),
+          scope: { GEN: ['1-2'], EXO: ['1-4'] },
+        },
+        text(
+          'payload/kt/god.md',
+          '# God\n\n## Definition:\n\nGod is the one who made everything.\n',
+          mimeTypes.markdown,
+        ),
+        text('payload/config.yaml', 'god:\n  false_positives: []\n', mimeTypes.yaml),
+      ],
+    });
+    const rows = phone.kernel.packs
+      .installed()
+      .flatMap((pack) => pack.burritos.map((burrito) => burrito.row));
+    expect(rows).toEqual(['stories', 'storyHelps']);
+    const opened = await phone.kernel.corpus.story(1, language);
+    expect(opened?.wordLinks.map((link) => [link.id, link.frame, link.article, link.title])).toEqual([
+      ['aoaa', 1, 'tw/bible/kt/god', 'God'],
+    ]);
+    const god = await phone.kernel.corpus.article('tw/bible/kt/god', language);
+    expect(god?.title).toBe('God');
+    expect(god?.provenance.resource).toBe('qad_obs-twl');
+    expect(await phone.kernel.corpus.article('tw/bible/kt/love', language)).toBeUndefined();
+  });
+
   it('anchors a story hit at the frame the index matched when the query drops the diacritics of the text', async () => {
     const phone = await device();
     const accented = [

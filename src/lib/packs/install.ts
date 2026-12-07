@@ -21,7 +21,13 @@ import type { ModulePorts } from '../module';
 import type { HttpDownloaded } from '../ports';
 import { checkBurrito, type CheckedBurrito } from './burrito';
 import { buildAudioPack, buildImagePack, type BuiltDirectory, type OnItems } from './built';
-import { isWordsBurrito, measuredBytes, restoreSharedPayload, shareWordsPayload } from './shared';
+import {
+  isWordsBurrito,
+  mayEmbedWords,
+  measuredBytes,
+  restoreSharedPayload,
+  shareWordsPayload,
+} from './shared';
 import {
   burritoRoot,
   collectGarbage,
@@ -463,7 +469,7 @@ export function createInstaller(context: InstallerContext): Installer {
     const wordsChanged = added.some(isWordsBurrito);
     const result: InstalledBurrito[] = [];
     for (const burrito of combined) {
-      const touched = burrito.row === 'wordLinks' && (wordsChanged || added.includes(burrito));
+      const touched = mayEmbedWords(burrito) && (wordsChanged || added.includes(burrito));
       if (!touched) {
         result.push(burrito);
         continue;

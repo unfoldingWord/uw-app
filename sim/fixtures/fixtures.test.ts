@@ -11,7 +11,7 @@ import {
   routesFile,
 } from './generate.ts';
 import { fixtureResponses, generatedFilesOnDisk } from './load.ts';
-import { fixtureReleases } from './releases.ts';
+import { fixtureReleases, regeneratedReleases } from './releases.ts';
 
 const maximumFixtureBytes = 400_000;
 
@@ -36,7 +36,7 @@ describe('fixtures', () => {
 
   it('serve every release through a route, and every route resolves to a valid burrito', () => {
     const archives = fixtureResponses().filter((response) => response.contentType === 'application/zip');
-    expect(archives).toHaveLength(fixtureReleases.length);
+    expect(archives).toHaveLength(fixtureReleases.length + regeneratedReleases.length);
     const rows = archives.map((response) => {
       const read = readArchive(response.bytes);
       if (!read.ok) {
