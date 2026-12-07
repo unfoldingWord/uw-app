@@ -122,6 +122,7 @@ export const packsModule = defineModule<PacksApi>({
     const failures = new Map<PackId, readonly FailedRelease[]>();
     const lastFailure = new Map<PackId, FailureCode>();
     const settled = new Set<PackId>();
+    const removals = new Map<PackId, number>();
     const listeners = new Set<() => void>();
     const notify = (): void => {
       for (const listener of listeners) {
@@ -391,7 +392,17 @@ export const packsModule = defineModule<PacksApi>({
     }
 
     async function afterPlacing(pack: PackId, options: CatalogInstallOptions): Promise<InstallOutcome> {
-      await placeBundled();
+      const removalsBefore = removals.get(pack) ?? 0;
+      const outcomes = await placeBundled();
+      const removedWhileWaiting = (removals.get(pack) ?? 0) !== removalsBefore;
+      if (removedWhileWaiting && !installed.has(pack)) {
+        const placed = outcomes.find((outcome) => outcome.ok && outcome.pack.pack === pack);
+        if (placed !== undefined) {
+          return placed;
+        }
+        await context.emit({ type: 'Failure', payload: { code: 'pack.not-found', context: { pack } } });
+        return { ok: false, install: undefined, pack, code: 'pack.not-found' };
+      }
       return installFromCatalog(pack, options);
     }
 
@@ -432,6 +443,7 @@ export const packsModule = defineModule<PacksApi>({
           return { ok: false, pack, code: 'pack.not-found' };
         }
         await context.emit({ type: 'PackRemoved', payload: { pack } });
+        removals.set(pack, (removals.get(pack) ?? 0) + 1);
         installed.delete(pack);
         failures.delete(pack);
         lastFailure.delete(pack);

@@ -3,6 +3,31 @@
 What actually ran, append-only, newest first. Each entry says what was run, what was observed, and what was
 not verified.
 
+## 2026-12-07 A removal made while a request waits on placement stays removed (ON-5), sim only
+
+Node v22.23.5. Nothing ran on a phone, an emulator or EAS. Review found a regression from the entry below: a
+request that waited on placement ran the catalog path even when the leader had removed the language in the
+meantime, so the language came back and was downloaded again. Reproduced here before the fix.
+
+- **Red:** `ON-5.a-removal-while-a-request-waits-on-placement-stays-removed` failed at "the removed language does
+  not come back": `placeBundled()` and `installFromCatalog('language:qaa')` started together, `remove` called from
+  `onChange` once the language was placed; `remove` returned ok, then a catalog `PackInstalled` of 11 resources
+  (`source` `catalog`) put `language:qaa` back.
+- **Green:** `packs.ts` counts removals per pack; a request that waited on placement returns the placement's outcome
+  when the pack was removed while it waited and is no longer installed (or `pack.not-found`, with its `Failure`
+  event, when there is no placement outcome), and runs the catalog path otherwise. The same scenario then shows a
+  later request after a restart still installs the removed language from the catalog. The reviewer's scratch
+  variants (formation during placement online and offline, request then remove) give the same results as before
+  the change; `ON-5.formation-asked-for-during-placement-is-installed` and `ON-5.another-language-after-the-carried-one`
+  still pass.
+- **Verify:** `npm run verify` online, from a copy outside `/home/user/uw-app`: 976 tests in 102 files,
+  `sim: 89 scenarios, 89 passed, 0 failed`, trace 52 Must 0 unproven, contract 22 fixtures and the live catalog,
+  `bundle` Android and iOS pass with 14 stand-in archives.
+- **Not verified:** a phone or EAS build. Not addressed: a formation request made offline before the catalog was
+  ever refreshed still returns `ok` without formation. A scratch scenario (not kept) showed the plain catalog path
+  gives the same `ok` after placement has finished, so it is the catalog path's answer when no catalog is stored,
+  not something the wait introduces.
+
 ## 2026-12-07 Placement leaves an installed release alone, and a request made during placement is reconciled (ON-5, LA-7), sim only
 
 Node v22.23.5. Nothing ran on a phone, an emulator or EAS. Two review findings on the bundled-English pull request,
