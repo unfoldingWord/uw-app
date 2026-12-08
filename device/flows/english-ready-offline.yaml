@@ -10,10 +10,44 @@ tags:
     timeout: 300000
 - assertNotVisible: 'Download English'
 - takeScreenshot: english-2-ready
+- tapOn:
+    text: 'Settings'
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: 'Theme'
+    timeout: 15000
+- scrollUntilVisible:
+    element: 'Licence and attribution'
+    direction: DOWN
+    timeout: 20000
+- tapOn: 'Licence and attribution'
+- scrollUntilVisible:
+    element: 'Came with the app'
+    direction: DOWN
+    timeout: 30000
+- assertNotVisible: 'From the catalog'
+- takeScreenshot: english-3-licence
+- scroll
+- assertNotVisible: 'From the catalog'
+- scroll
+- assertNotVisible: 'From the catalog'
+- scroll
+- assertNotVisible: 'From the catalog'
+- scroll
+- assertNotVisible: 'From the catalog'
+- takeScreenshot: english-4-licence-end
+- tapOn: 'Back'
+- extendedWaitUntil:
+    visible: 'Theme'
+    timeout: 15000
+- tapOn: 'Back'
+- extendedWaitUntil:
+    visible: 'Switch theme'
+    timeout: 15000
 - tapOn: 'Study'
 - extendedWaitUntil:
     visible: 'Next chapter'
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 5000
-- takeScreenshot: english-3-study
+- takeScreenshot: english-5-study

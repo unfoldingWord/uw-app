@@ -60,6 +60,25 @@ One row is open and blocks FO-2 on live data until DCS generates it: formation, 
 
 The app writes exactly two kinds of burrito itself, around assets the catalog lists (ADR 0006): the Image Pack and an Audio Pack, in the rows above. They are written into the install's staging directory, checked by the same validator as a DCS burrito (rows `status: 'app-written'`), and never carry anything that did not come from the catalog entry, the release's assets or its repository licence. A transfer sends each installed burrito as it arrived from DCS, byte for byte, and must pass the same validator; the app adds nothing to it. What the metadata cannot say (the tag) travels in the transfer offer beside the commit, never in a sidecar file. `buildBurrito` in `src/lib/burrito/build.ts` writes the same shape as `go-rc2sb` and is used by the fixtures and tests.
 
+## What the app carries
+
+The English default Language Pack and the Image Pack ship inside the app (ADR 0015), pinned in
+`content/bundled.lock.json` (version 4). Each archive is the release's burrito, verified against its pins and this
+contract, then written in one carried form by `scripts/bundled/carry.ts`:
+
+- a zip of `metadata.json` and `ingredients/` at its root and nothing else, entries sorted by path, stored with no
+  compression, every entry dated 2026-01-01, its comment naming the recipe (`uw-carried 1: stored zip, brotli
+  quality 10 window 24`). The repository files Door43 puts beside a burrito (`README.md`, `.gitignore`, `.github/`)
+  were never installed and are not carried;
+- that file compressed whole as one Brotli stream (RFC 7932), named `<name>.br` in `content/bundled/`.
+
+The phone decompresses the stream and hands the zip to the same install path a download takes, which checks every
+ingredient's size and md5 against `metadata.json` after unpacking; so a carried file that is cut short or damaged
+fails with a code (`files.io` when it does not decompress, `pack.invalid-burrito` or `pack.checksum-mismatch`
+after) and is placed again on the next start. The carried bytes are derived and reproducible from the pinned
+content, and are not themselves pinned. `bytes` in the lock is the size of the zip the phone adopts, measured when
+the lock was resolved; it is approximate and gates nothing.
+
 ## The validator
 
 `lib/burrito/validate` takes a directory and returns a report: the row matched, or the first rule broken with the path that broke it. It runs in `npm run contract` over every fixture burrito, and, when online, over the whole production catalog and one current release per row and form (`scripts/contract-live.ts`), checking that each lands on its row and that the literal and simplified pair read as such. In CI it also runs the kernel on memory adapters over the real catalog (`scripts/contract-ingest.ts`): it asserts at least 300 paged entries, 190 languages and the shape of the languages list, builds `defaultReleases` for `en` and `id` and installs them, builds the Image Pack from the pictures `en_obs` cites, reads a passage with its helps, story 1 with its pictures and a Words article, asserts that `en_tn` attaches at least 95 percent of its quoted notes in a sample of books, and prints each pack's measured size on the phone and its download size, so the run records PRD 8.4's numbers. Offline, the live part is skipped and never fails. The DCS team can run the same function over any candidate release before publishing it.

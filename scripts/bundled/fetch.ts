@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { readArchive } from '@lib/burrito/archive';
 import type { BurritoFiles } from '@lib/burrito/files';
@@ -7,11 +16,29 @@ import { packRows } from '@lib/packs/burrito';
 import type { BundledArchive } from '@lib/ports';
 import { builtImageArchive } from '@sim/bundled';
 import { createWorld } from '@sim/world';
+import { carriedNameOf, carryRecipe, compressed, opened, recipeOf, storedArchive } from './carry';
 import { contentDifference, contentOf } from './content';
 import type { BundledLock, LockedArchive } from './lock';
 import { allowlisted, serveImageSources, type ReadUrl } from './sources';
 
-export type FetchReport = { written: string[]; kept: string[]; removed: string[]; bytes: number };
+export type CarriedFile = {
+  readonly file: string;
+  readonly bytes: number;
+  readonly placed: number;
+  readonly kept: boolean;
+  readonly ms: number;
+};
+
+export type FetchReport = {
+  readonly written: readonly string[];
+  readonly kept: readonly string[];
+  readonly removed: readonly string[];
+  readonly bytes: number;
+  readonly placed: number;
+  readonly archives: readonly CarriedFile[];
+};
+
+const parallelArchives = 4;
 
 export class BundledUnverified extends Error {}
 
@@ -43,7 +70,7 @@ function pinProblem(archive: LockedArchive, files: BurritoFiles): string | undef
     : `${archive.file} is not the content the lock pins: ${difference}; run npm run bundled:lock if the release changed`;
 }
 
-function verified(archive: LockedArchive, bytes: Uint8Array): Uint8Array {
+function verified(archive: LockedArchive, bytes: Uint8Array): BurritoFiles {
   const read = readArchive(bytes);
   if (!read.ok) {
     throw new BundledUnverified(`${archive.file} is not a readable archive: ${read.rule} at ${read.path}`);
@@ -63,7 +90,7 @@ function verified(archive: LockedArchive, bytes: Uint8Array): Uint8Array {
       `${archive.file} validates as ${report.row.id}, and the lock says ${archive.row}`,
     );
   }
-  return bytes;
+  return read.files;
 }
 
 async function builtImages(archive: LockedArchive, read: ReadUrl): Promise<Uint8Array> {
@@ -101,12 +128,80 @@ async function placedOffline(lock: BundledLock, carried: ReadonlyMap<string, Uin
   }
 }
 
-function onDisk(path: string, archive: LockedArchive): boolean {
+function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
+  return left.byteLength === right.byteLength && Buffer.compare(left, right) === 0;
+}
+
+function keptOnDisk(path: string, archive: LockedArchive): Uint8Array | undefined {
   if (!existsSync(path)) {
-    return false;
+    return undefined;
   }
-  const read = readArchive(readFileSync(path));
-  return read.ok && pinProblem(archive, read.files) === undefined;
+  let stored: Uint8Array;
+  try {
+    stored = opened(readFileSync(path));
+  } catch {
+    return undefined;
+  }
+  if (recipeOf(stored) !== carryRecipe) {
+    return undefined;
+  }
+  const read = readArchive(stored);
+  return read.ok &&
+    pinProblem(archive, read.files) === undefined &&
+    sameBytes(storedArchive(read.files), stored)
+    ? stored
+    : undefined;
+}
+
+async function carriedFrom(archive: LockedArchive, read: ReadUrl): Promise<Uint8Array> {
+  const source = archive.built === 'images' ? await builtImages(archive, read) : await read(archive.url);
+  const stored = storedArchive(verified(archive, source));
+  verified(archive, stored);
+  const carried = await compressed(stored);
+  if (!sameBytes(opened(carried), stored)) {
+    throw new BundledUnverified(`${archive.file} does not open to the archive it was compressed from`);
+  }
+  return carried;
+}
+
+async function carry(
+  archive: LockedArchive,
+  read: ReadUrl,
+  directory: string,
+): Promise<{ carried: CarriedFile; stored: Uint8Array }> {
+  const started = Date.now();
+  const name = carriedNameOf(archive.file);
+  const path = join(directory, name);
+  const kept = keptOnDisk(path, archive);
+  if (kept !== undefined) {
+    verified(archive, kept);
+    return {
+      carried: {
+        file: name,
+        bytes: statSync(path).size,
+        placed: kept.byteLength,
+        kept: true,
+        ms: Date.now() - started,
+      },
+      stored: kept,
+    };
+  }
+  const carried = await carriedFrom(archive, read);
+  const partial = `${path}.partial`;
+  writeFileSync(partial, carried);
+  renameSync(partial, path);
+  const stored = opened(readFileSync(path));
+  verified(archive, stored);
+  return {
+    carried: {
+      file: name,
+      bytes: carried.byteLength,
+      placed: stored.byteLength,
+      kept: false,
+      ms: Date.now() - started,
+    },
+    stored,
+  };
 }
 
 export async function fetchBundled(
@@ -115,35 +210,34 @@ export async function fetchBundled(
   directory: string,
 ): Promise<FetchReport> {
   const guarded = allowlisted(read);
-  const report: FetchReport = { written: [], kept: [], removed: [], bytes: 0 };
   mkdirSync(directory, { recursive: true });
-  const carried = new Map<string, Uint8Array>();
-  for (const archive of lock.archives) {
-    const path = join(directory, archive.file);
-    if (onDisk(path, archive)) {
-      const bytes = verified(archive, readFileSync(path));
-      carried.set(archive.file, bytes);
-      report.kept.push(archive.file);
-      report.bytes += bytes.byteLength;
-    } else {
-      const fetched =
-        archive.built === 'images' ? await builtImages(archive, guarded) : await guarded(archive.url);
-      const bytes = verified(archive, fetched);
-      const partial = `${path}.partial`;
-      writeFileSync(partial, bytes);
-      renameSync(partial, path);
-      carried.set(archive.file, bytes);
-      report.written.push(archive.file);
-      report.bytes += bytes.byteLength;
+  const largestFirst = [...lock.archives].sort((left, right) => right.bytes - left.bytes);
+  const done = new Map<string, { carried: CarriedFile; stored: Uint8Array }>();
+  const worker = async (): Promise<void> => {
+    for (let archive = largestFirst.shift(); archive !== undefined; archive = largestFirst.shift()) {
+      done.set(archive.file, await carry(archive, guarded, directory));
     }
-  }
-  await placedOffline(lock, carried);
-  const locked = new Set(lock.archives.map((archive) => archive.file));
+  };
+  await Promise.all(Array.from({ length: Math.min(parallelArchives, lock.archives.length) }, worker));
+  const archives = lock.archives.flatMap((archive) => {
+    const result = done.get(archive.file);
+    return result === undefined ? [] : [result.carried];
+  });
+  await placedOffline(lock, new Map([...done.entries()].map(([file, result]) => [file, result.stored])));
+  const locked = new Set(archives.map((archive) => archive.file));
+  const removed: string[] = [];
   for (const name of readdirSync(directory)) {
     if (!locked.has(name)) {
       rmSync(join(directory, name), { recursive: true, force: true });
-      report.removed.push(name);
+      removed.push(name);
     }
   }
-  return report;
+  return {
+    written: archives.filter((archive) => !archive.kept).map((archive) => archive.file),
+    kept: archives.filter((archive) => archive.kept).map((archive) => archive.file),
+    removed,
+    bytes: archives.reduce((sum, archive) => sum + archive.bytes, 0),
+    placed: archives.reduce((sum, archive) => sum + archive.placed, 0),
+    archives,
+  };
 }

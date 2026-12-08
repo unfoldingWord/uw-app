@@ -28,6 +28,7 @@ online.
 | `theme.yaml` | Settings opens, the theme switches to dark, to light and back to following the phone; the Home theme button toggles and toggles back |
 | `languages.yaml` | The language chip on Home opens the Languages modal and Close returns to Home |
 | `download-language.yaml` | Tagged `optional`: downloads English from the catalog and opens it in Study. It needs the network and is allowed to fail |
+| `english-ready-offline.yaml` | Tagged `optional`: English is ready on Home with no download, the Licence page lists what is on the phone with "Came with the app" and never "From the catalog" (so the native Brotli decoder placed every carried archive; a failed placement falls back to a download when the device is online, and this is what tells the two apart), and Study opens a chapter |
 | `reduced-blur.yaml` | Tagged `optional`: Settings turns reduced blur on, and Home, Study and Formation render with the plainer glass |
 | `rtl.yaml` | Tagged `optional`: Settings switches the app language to Arabic, the app reloads right to left, and Home, Study and Formation render mirrored |
 | `large-text.yaml` | Tagged `large-text`: with the largest system text (Android `font_scale` 2.0, iOS `accessibility-extra-extra-extra-large`) the welcome, Home, Study, Formation and Settings still reach their controls |

@@ -3,6 +3,55 @@
 What actually ran, append-only, newest first. Each entry says what was run, what was observed, and what was
 not verified.
 
+## 2026-12-08 The carried text is one Brotli stream over a stored zip (ON-5, decision 109), sim, live lock and fetch, desktop JVM
+
+Node v22.23.5, 4 cores. Nothing ran on a phone, an emulator or EAS. The Swift was not compiled anywhere. The
+Kotlin was compiled and run on a desktop JVM, not on Android.
+
+- **Red:** `scripts/bundled/carry.test.ts` failed to load before `carry.ts` existed (`Cannot find module './carry'`).
+  With `carry.ts` present and the old `fetch.ts`, `lock.ts` and `bundle/carried.ts`, 8 of 38 tests in
+  `scripts/bundled` failed: fetch wrote `.zip` files where the test reads `.br` (`expected [ 'obs_images.zip', ...]
+  to deeply equal [...]`), the platform module imported `.zip`, a version 3 lock still parsed, stand-ins were named
+  `.zip`, and the export count read `zip` (`expected 1 to be 2`). `src/platform/carried.test.ts` failed to load
+  before `carried.ts` existed.
+- **Green:** `scripts/bundled/carry.ts` writes a burrito as a stored zip (sorted entries, one timestamp, the recipe
+  in the zip comment), compresses it with Brotli quality 10 window 24 and opens it again under a byte limit.
+  `fetchBundled` verifies the source, carries it, reads the carried file back and verifies that too; the same
+  bytes come out on a second directory; a carried file cut in half, damaged in the middle, compressed from a zip
+  of another recipe or not Brotli at all is made again and the rest are kept. The lock is version 4 and records the
+  size of the zip the phone adopts. `src/platform/carried.ts` (7 tests, fake device) decodes one archive at a time,
+  asks for the asset again when its cached copy is gone, removes what it wrote on failure and maps a file that
+  does not decompress to `files.io` and a full phone to `files.no-space`.
+  `ON-5.a-carried-text-that-does-not-decompress-is-placed-on-the-next-start` passed on its first run and was never
+  red: the kernel already retried a coded open failure, and the scenario pins the code the adapter now gives.
+- **Measured, quality:** all 14 archives compressing at once, quality 11: 16.43 MB for the 13 text archives in
+  290.6 s (`en_ust` 288 s, `en_ult` 252 s). Quality 10: 17.15 MB in 88.2 s (`en_ust` 79 s). `BROTLI_MODE_TEXT`
+  gave the same bytes as the default mode at quality 10. Quality 10 chosen; the bound was three extra minutes.
+- **Live:** `npm run bundled:lock` pinned the same content as the version 3 lock (the diff is the version, the date
+  and each `bytes`): 294.8 MB on the phone. `npm run bundled:fetch` before this change: 73.6 MB in 30.7 s. After,
+  with nothing cached: 49.74 MB carried in 111.5 s (text 17.12 MB: `en_ult` 8.88 to 3.50, `en_ust` 10.41 to 4.43,
+  `en_tn` 8.77 to 5.12, `en_tw` 2.44 to 1.28, `en_twl` 2.44 to 1.28; the JPEG Image Pack 37.84 to 32.62, which the
+  next entry replaces). Run again with the files present: 14 kept, none made, 13.0 s.
+- **Android decoder on a desktop JVM:** `BrotliFile.kt` and `UwArchiveModule.kt` compiled with the Kotlin 2.0.21
+  compiler against `org.brotli:dec:0.1.2` and hand-written stand-ins for `android.net.Uri` and the Expo module
+  DSL. `decompressBrotli` decoded all 14 experimental quality 10 files to the sha256 Node's decoder gives
+  (`en_ust`, 99 MB, in about 0.3 s) with `-Xmx32m`, and refused a file cut in half (`Invalid backward
+  reference`), one byte short (`Corrupted padding bits`), damaged, empty, not Brotli, and over its limit. Through
+  the stand-in DSL, `decompress` then `extract` unpacked 1021 files from `en_tw`, and a refused file left nothing
+  behind. The stand-ins prove the Kotlin and the decoder, not the real Expo binding.
+- **Verify:** `npm run verify` online, from a copy outside `/home/user/uw-app`, exit 0: 993 tests in 104 files,
+  knip, the checks, `sim: 90 scenarios, 90 passed, 0 failed`, trace 52 Must 0 unproven, contract 22 fixtures and
+  every live release ok but the known `en_obs-tf` gap, `bundle` Android and iOS pass with 14 stand-in `.br`
+  archives. `npm run bundle` with the 14 fetched files in `content/bundled`: Android and iOS pass, 14 carried
+  archives each.
+- **Not verified:** the Swift `decompress` (the Compression framework's Brotli decoder with window 24) on any
+  Apple device or compiler; the Kotlin inside a real Expo module on Android, and its memory on a low-end phone;
+  the Gradle resolution of `org.brotli:dec:0.1.2` in the app build; that Metro's `.br` assets reach `res/raw` and
+  the iOS bundle and that `expo-asset` opens them; the APK size; first-launch time now that the phone writes the
+  text three times. `device/flows/english-ready-offline.yaml` gained Licence page steps that were never run by
+  Maestro. That flow is tagged `optional`, so a decoder that fails on a device will not fail the device job; read
+  its result.
+
 ## 2026-12-07 A removal made while a request waits on placement stays removed (ON-5), sim only
 
 Node v22.23.5. Nothing ran on a phone, an emulator or EAS. Review found a regression from the entry below: a

@@ -60,6 +60,12 @@ list. Versions live in `package.json`; the lock file is committed.
 | @types/sql.js | ^1.4.11 | Hand-written declarations for sql.js |
 | playwright-core | 1.56.1 | Screenshots by hand; drives the Chromium already installed at `/opt/pw-browsers` (pinned to the build that browser ships with) for `npm run shots`. Apache-2.0, downloads nothing on its own |
 
+## Native, outside npm
+
+| Artifact | Version | Replaces |
+|---|---|---|
+| org.brotli:dec (Maven Central) | 0.1.2 | A hand-written Brotli decoder in Kotlin; `modules/uw-archive` streams a carried `.br` file through `BrotliInputStream` into the zip the Files port adopts (PRD decision 109). MIT, pure Java, 98 KB, no network. Published in 2017 and not since, so it is an exception to the maintained test (`docs/exceptions.md`, 2026-12-08). iOS needs nothing: the Compression framework decodes Brotli from iOS 15 |
+
 ## Evaluated and not taken
 
 | Package | Considered for | Why not |

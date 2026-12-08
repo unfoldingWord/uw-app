@@ -7,6 +7,7 @@ import { fromUtf8, md5Hex, metadataPath, utf8 } from '@lib/burrito/files';
 import { validate } from '@lib/burrito/validate';
 import { packRows } from '@lib/packs/burrito';
 import { createWorld, type World } from '@sim/world';
+import { carriedNameOf, opened } from './carry';
 import { BundledUnverified, fetchBundled } from './fetch';
 import { driftOf, lockText, type BundledLock, type LockedArchive } from './lock';
 import { resolveLock } from './resolve';
@@ -189,10 +190,11 @@ describe('a converter that rewrites every archive without changing its content',
     const directory = scratch();
     const report = await fetchBundled(committed, read, directory);
     expect(report.written).toHaveLength(committed.archives.length);
-    const carried = readFileSync(join(directory, stories.file));
-    expect(carried).toEqual(Buffer.from(await read(stories.url)));
+    const served = readArchive(await read(stories.url));
+    const carried = readArchive(opened(readFileSync(join(directory, carriedNameOf(stories.file)))));
+    expect(served.ok && carried.ok && carried.files).toEqual(served.ok && served.files);
     for (const archive of committed.archives) {
-      const files = readArchive(readFileSync(join(directory, archive.file)));
+      const files = readArchive(opened(readFileSync(join(directory, carriedNameOf(archive.file)))));
       expect(files.ok && validate(files.files, { rows: packRows }).ok).toBe(true);
     }
   });

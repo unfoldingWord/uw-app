@@ -6,6 +6,7 @@ import { readArchive } from '@lib/burrito/archive';
 import { isAllowedUrl } from '@lib/network';
 import type { BundledArchive } from '@lib/ports';
 import type { BuiltBundle } from '@sim/bundled';
+import { carriedNameOf, storedArchive } from './carry';
 import {
   contentDifference,
   contentOf,
@@ -24,7 +25,7 @@ export const platformModulePath = join(repositoryRoot, 'src', 'platform', 'bundl
 
 export const lockFormat = 'uw-bundled-lock';
 
-export const lockVersion = 3;
+export const lockVersion = 4;
 
 export type LockedArchive = BundledArchive & {
   readonly url: string;
@@ -56,7 +57,7 @@ function archiveProblem(archive: LockedArchive): string | undefined {
     return `${archive.file} is not a lowercase name an Android resource can carry`;
   }
   if (!Number.isInteger(archive.bytes) || archive.bytes <= 0) {
-    return `${archive.file} has no approximate size`;
+    return `${archive.file} has no size on the phone`;
   }
   if (!isAllowedUrl(archive.url) || archive.url !== archiveUrlOf(archive)) {
     return `${archive.file} names ${archive.url}, not the Door43 burrito archive of its release`;
@@ -188,13 +189,17 @@ export function lockOf(
         throw new Error(`the bundle has no bytes or address for ${archive.file}`);
       }
       const read = readArchive(bytes);
-      const content = read.ok ? contentOf(read.files) : `the archive is unreadable: ${read.rule}`;
+      if (!read.ok) {
+        throw new Error(`${archive.file}: the archive is unreadable: ${read.rule}`);
+      }
+      const content = contentOf(read.files);
       if (typeof content === 'string') {
         throw new Error(`${archive.file}: ${content}`);
       }
       seen?.set(archive.file, content.ingredients);
       return {
         ...archive,
+        bytes: storedArchive(read.files).byteLength,
         url,
         content: content.pin,
         ...(archive.row === 'images' ? { built: 'images' as const } : {}),
@@ -297,13 +302,12 @@ async function formatted(source: string, path: string): Promise<string> {
 
 export async function platformModule(lock: BundledLock): Promise<string> {
   const imports = lock.archives.map(
-    (archive) => `import ${identifierOf(archive.file)} from '@content/bundled/${archive.file}';`,
+    (archive) =>
+      `import ${identifierOf(archive.file)} from '@content/bundled/${carriedNameOf(archive.file)}';`,
   );
   const source = [
-    "import type { BundledArchive } from '@lib/ports';",
     ...imports,
-    '',
-    'export type CarriedArchive = BundledArchive & { readonly asset: number };',
+    "import type { CarriedArchive } from './carried';",
     '',
     `export const carriedArchives: readonly CarriedArchive[] = [${lock.archives.map(carriedEntry).join(' ')}];`,
     '',

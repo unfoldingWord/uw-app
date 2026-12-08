@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { carriedExtension, carriedNameOf } from '../bundled/carry';
 import { parseLock, type BundledLock } from '../bundled/lock';
 
 export type StandIns = { readonly placed: readonly string[]; remove(): void };
@@ -20,7 +21,7 @@ export function placeStandIns(lock: BundledLock, directory: string): StandIns {
   const created = !existsSync(directory);
   mkdirSync(directory, { recursive: true });
   const placed = lock.archives
-    .map((archive) => archive.file)
+    .map((archive) => carriedNameOf(archive.file))
     .filter((file) => !existsSync(join(directory, file)));
   for (const file of placed) {
     writeFileSync(join(directory, file), standInBytes(file));
@@ -42,5 +43,5 @@ type ExportMetadata = { fileMetadata?: Record<string, { assets?: { ext?: unknown
 
 export function carriedAssetCount(metadata: unknown, platform: string): number {
   const assets = (metadata as ExportMetadata | undefined)?.fileMetadata?.[platform]?.assets ?? [];
-  return assets.filter((asset) => asset.ext === 'zip').length;
+  return assets.filter((asset) => asset.ext === carriedExtension).length;
 }

@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createWorld } from '@sim/world';
 import { fetchBytes, fetchLiveCatalog } from './contract-live';
+import { carriedNameOf, opened } from './bundled/carry';
 import type { IngredientPin } from './bundled/content';
 import {
   carriedDirectory,
@@ -35,11 +36,19 @@ function committedLock(): BundledLock | undefined {
   return read.ok ? read.lock : undefined;
 }
 
+function carriedIngredients(carried: Uint8Array): readonly IngredientPin[] | undefined {
+  try {
+    return ingredientsIn(opened(carried));
+  } catch {
+    return undefined;
+  }
+}
+
 function fetchedIngredients(lock: BundledLock | undefined): IngredientLists {
   const found = new Map<string, readonly IngredientPin[]>();
   for (const archive of lock?.archives ?? []) {
-    const path = join(carriedDirectory, archive.file);
-    const ingredients = existsSync(path) ? ingredientsIn(readFileSync(path)) : undefined;
+    const path = join(carriedDirectory, carriedNameOf(archive.file));
+    const ingredients = existsSync(path) ? carriedIngredients(readFileSync(path)) : undefined;
     if (ingredients !== undefined) {
       found.set(archive.file, ingredients);
     }
@@ -77,14 +86,14 @@ async function main(): Promise<number> {
   for (const archive of lock.archives) {
     total += archive.bytes;
     console.log(
-      `  ${archive.file}: ${archive.publisher}/${archive.resource} ${archive.tag}, ${archive.content.ingredients} ingredients, about ${(archive.bytes / megabyte).toFixed(1)} MB`,
+      `  ${archive.file}: ${archive.publisher}/${archive.resource} ${archive.tag}, ${archive.content.ingredients} ingredients, about ${(archive.bytes / megabyte).toFixed(1)} MB on the phone`,
     );
   }
   for (const line of drift) {
     console.log(`  drift: ${line}`);
   }
   console.log(
-    `bundled:lock: pinned ${lock.archives.length} archives for ${language} by primary revision, upstream revisions, ingredients digest and metadata.json sections, about ${(total / megabyte).toFixed(1)} MB, resolved ${lock.resolved}${unchanged ? ', content unchanged since then' : `, ${drift.length} changed`}`,
+    `bundled:lock: pinned ${lock.archives.length} archives for ${language} by primary revision, upstream revisions, ingredients digest and metadata.json sections, about ${(total / megabyte).toFixed(1)} MB on the phone (npm run bundled:fetch reports what a build carries), resolved ${lock.resolved}${unchanged ? ', content unchanged since then' : `, ${drift.length} changed`}`,
   );
   return 0;
 }

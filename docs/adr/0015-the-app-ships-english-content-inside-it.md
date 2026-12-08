@@ -21,3 +21,15 @@ sorted, leaving out only `meta.generator` and `meta.dateCreated`. Version 2 left
 statement the corpus shows as every story's provenance, and an ingredient's scope, so a rewritten title or licence
 passed `bundled:fetch`; that broke the rule that provenance travels with content unchanged. A changed section is
 drift for `bundled:lock` and refused by `bundled:fetch`, named by section.
+
+On 2026-12-08 what a build carries changed form, not content (PRD decision 109,
+`docs/proposals/2026-12-08-smaller-carried-content.md`). Each locked archive is still downloaded and verified
+against its pins and the content contract; `npm run bundled:fetch` then writes the burrito as a zip with no
+compression and compresses that one file with Brotli, and the build carries `content/bundled/<name>.br`. The phone
+decompresses a carried file into its cache directory, and the Bundled port hands the install path the same kind of
+zip as before, so placement, checksums, provenance and events are unchanged. The 13 text archives went from
+35.7 MB to 17.1 MB. The carried bytes are derived from pinned content and are not themselves pinned. The lock
+(version 4) records, as each archive's size, the zip the phone adopts rather than the Door43 download; it is still
+approximate and gates nothing, and nothing in the app shows it: its one reader is the free-space check before an
+install. The cost stated above changes: the binary carries less, and for a moment during first launch the phone
+holds a decoded zip in its cache beside the copy being unpacked.

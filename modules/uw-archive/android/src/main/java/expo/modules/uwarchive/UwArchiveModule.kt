@@ -15,6 +15,10 @@ class UwArchiveModule : Module() {
     AsyncFunction("extract") { archive: String, into: String, maxEntries: Int, maxBytes: Double ->
       extract(fileOf(archive), fileOf(into), maxEntries, maxBytes.toLong())
     }
+
+    AsyncFunction("decompress") { from: String, to: String, maxBytes: Double ->
+      decompress(fileOf(from), fileOf(to), maxBytes.toLong())
+    }
   }
 
   private fun fileOf(location: String): File {
@@ -24,6 +28,23 @@ class UwArchiveModule : Module() {
 
   private fun refused(rule: String, path: String): Map<String, Any> =
     mapOf("ok" to false, "rule" to rule, "path" to path)
+
+  private fun decompress(from: File, to: File, maxBytes: Long): Map<String, Any> {
+    to.parentFile?.mkdirs()
+    try {
+      val bytes = decompressBrotli(from, to, maxBytes)
+      return mapOf("ok" to true, "bytes" to bytes.toDouble())
+    } catch (error: BrotliUnreadable) {
+      to.delete()
+      return refused("archive-unreadable", "")
+    } catch (error: BrotliTooLarge) {
+      to.delete()
+      return refused("archive-too-large", "")
+    } catch (error: IOException) {
+      to.delete()
+      throw error
+    }
+  }
 
   private fun unsafe(name: String): Boolean =
     name.startsWith("/") || name.contains('\\') || name.split('/').any { it == ".." } || name.contains('\u0000')

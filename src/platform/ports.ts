@@ -45,7 +45,7 @@ export function createPlatformPorts(policy: HostPolicy): Ports {
     shareSheet: createPlatformShareSheet({ platform, uriOf: root.uriOf }),
     clipboard: createPlatformClipboard(),
     picker: createPlatformPicker(),
-    bundled: createPlatformBundled(),
+    bundled: createPlatformBundled(archiveModule),
     locale: createPlatformLocale(),
   };
 }
