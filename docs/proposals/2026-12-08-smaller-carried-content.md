@@ -145,6 +145,9 @@ version 5 once it pins the picture recipe.
 - A catalog update of the Image Pack (LA-7) replaces the carried WebP pack with the JPEG pack the phone builds,
   about 49 MB where the carried one unpacks to 16 MB. The scenario proves a JPEG pack taking the carried pack's
   place after a removal; no fixture release lets it call `update` on the Image Pack.
-- First launch now writes the text three times (decode, adopt, unpack) where it wrote it twice. Making
-  `Files.adopt` move a file that is already in the cache directory would save one copy; it changes a port
-  adapter every import path uses, so it waits for a measurement on a phone.
+- First launch wrote the text three times (decode, adopt, unpack) where `main` writes it twice. The first device
+  CI run of this change measured it: the Android emulator reached "ready offline in English" in 33 and 34 s,
+  against 16 and 18 s on `main`. `Files.adopt` in `src/platform/files.ts` now moves a file that is already under
+  the cache directory or the iOS Inbox into place instead of copying it and deleting the original, and falls back
+  to the copy when the move is refused. Every import path gains the same saving; a file the system only lends
+  (a `content://` address) is still copied. The time after this change is in the progress tracker.

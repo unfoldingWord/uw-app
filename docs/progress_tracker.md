@@ -3,6 +3,31 @@
 What actually ran, append-only, newest first. Each entry says what was run, what was observed, and what was
 not verified.
 
+## 2026-12-08 First device run of the smaller carried content (decisions 108 and 109), Android emulator in CI
+
+Device CI on 458473f (job 147179672547, Android emulator, x86_64 release build, 85.6 MB; iOS simulator below).
+
+- **Observed working:** the Kotlin Brotli decoder and the WebP Image Pack on a device for the first time. The
+  Licence page listed every English resource as "Came with the app" and none "From the catalog"; Settings showed
+  "Story pictures · 16 MB, shared" and "English · 241 MB".
+- **Flow fault:** `english-ready-offline.yaml` failed both passes at a step added with this change and never run
+  before: after Back from the Licence page it waited for "Theme", which is off screen because Settings is still
+  scrolled to the Licence row. It now waits for "Licence and attribution". The steps after it (Study, the story
+  list, the picture on frame 1) have still never run.
+- **First launch is slower:** "ready offline in English" took 33 and 34 s, against 16 and 18 s on `main` (cbd5a4e)
+  and 12 and 13 s on the build-settings branch (R8). The text was written three times. `Files.adopt` now moves a
+  file already in the cache directory instead of copying it. The time after that change is not yet observed.
+- **One pass of `download-language.yaml` failed** ("Read in Kiswahili" not found) after passing in the first pass:
+  its screenshot shows "0 languages" in the catalog and the story pictures still being placed, 80 s after launch.
+  No app log is kept in CI, so the cause is not observed; a busier first launch delaying the catalog is an
+  inference.
+- **iOS (job 147179672734):** the Swift decoder compiled and ran: Settings showed "Story pictures · 16 MB, shared"
+  and "English · 241 MB", and "ready offline in English" took 28 and 59 s. The same flow failed both passes at
+  `scrollUntilVisible: 'Licence and attribution'` with the row on screen: a Settings row's accessible name is its
+  title and its detail joined, which is the only text iOS gives Maestro, so the flow now matches
+  `'Licence and attribution.*'`. The Licence page and the story picture steps have not run on iOS.
+- **Not verified:** the platform `adopt` change cannot run in Node; the next device CI run is its first.
+
 ## 2026-12-08 The carried story pictures are WebP, found by name without the extension (ON-5, LA-3, decision 109), sim, live lock and fetch
 
 Node v22.23.5, 4 cores, sharp 0.35.6 with libwebp 1.6.0 on Linux x64. Nothing ran on a phone, an emulator or EAS.

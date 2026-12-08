@@ -67,14 +67,25 @@ function handedCopyRoots(): readonly string[] {
   return [Paths.cache.uri, new Directory(Paths.document, 'Inbox').uri];
 }
 
+function isHandedCopy(source: File): boolean {
+  return handedCopyRoots().some((prefix) => source.uri.startsWith(prefix));
+}
+
 function discardHandedCopy(source: File): void {
-  if (!handedCopyRoots().some((prefix) => source.uri.startsWith(prefix))) {
-    return;
-  }
   try {
     source.delete();
   } catch {
     return;
+  }
+}
+
+async function takeHandedCopy(source: File, target: File): Promise<void> {
+  const handed = new File(source.uri);
+  try {
+    await handed.move(target);
+  } catch {
+    await source.copy(target);
+    discardHandedCopy(source);
   }
 }
 
@@ -262,8 +273,11 @@ export function createPlatformFiles(root: DeviceRoot, archive: () => ArchiveModu
         if (isFile(target)) {
           fileAt(target).delete();
         }
-        await source.copy(fileAt(target));
-        discardHandedCopy(source);
+        if (isHandedCopy(source)) {
+          await takeHandedCopy(source, fileAt(target));
+        } else {
+          await source.copy(fileAt(target));
+        }
         return fileAt(target).size;
       }),
     freeSpace: async () => Paths.availableDiskSpace,

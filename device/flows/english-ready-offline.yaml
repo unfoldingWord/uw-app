@@ -17,10 +17,10 @@ tags:
     visible: 'Theme'
     timeout: 15000
 - scrollUntilVisible:
-    element: 'Licence and attribution'
+    element: 'Licence and attribution.*'
     direction: DOWN
     timeout: 20000
-- tapOn: 'Licence and attribution'
+- tapOn: 'Licence and attribution.*'
 - scrollUntilVisible:
     element: 'Came with the app'
     direction: DOWN
@@ -38,7 +38,7 @@ tags:
 - takeScreenshot: english-4-licence-end
 - tapOn: 'Back'
 - extendedWaitUntil:
-    visible: 'Theme'
+    visible: 'Licence and attribution.*'
     timeout: 15000
 - tapOn: 'Back'
 - extendedWaitUntil:
