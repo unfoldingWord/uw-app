@@ -1,4 +1,5 @@
 import type { ExpoConfig } from 'expo/config';
+import type { withBuildProperties } from 'expo-build-properties';
 import { withDataExtractionRules } from './plugins/data-extraction-rules/index.ts';
 import { collectedDataTypes } from './plugins/privacy-manifest/index.ts';
 import { localNetworkUsage, systemPromptLocales } from './plugins/system-prompts/index.ts';
@@ -76,6 +77,23 @@ const blockedPermissions = [
 const blockedOnThisBuild = installerBuild ? blockedPermissions : [...blockedPermissions, installerPermission];
 
 const localeGate = process.env.UW_LOCALE_GATE === 'drafts' ? 'drafts' : 'reviewed';
+
+const sideloadedApkBuild = process.env.UW_ANDROID_SIDELOADED_APK === '1';
+
+const postQuantumTablesNothingLoads = '/org/bouncycastle/pqc/**';
+
+const keepClassNamesReadableInStackTraces = '-dontobfuscate';
+
+const buildProperties: Parameters<typeof withBuildProperties>[1] = {
+  android: {
+    enableMinifyInReleaseBuilds: true,
+    enableShrinkResourcesInReleaseBuilds: false,
+    extraProguardRules: keepClassNamesReadableInStackTraces,
+    packagingOptions: { exclude: [postQuantumTablesNothingLoads] },
+    useLegacyPackaging: sideloadedApkBuild,
+    enableBundleCompression: sideloadedApkBuild,
+  },
+};
 
 const easProjectId = '047f36eb-f4b6-46a5-8668-ea6088f77d8f';
 
@@ -178,6 +196,7 @@ const config: ExpoConfig = {
         dark: { image: './assets/splash-icon.png', backgroundColor: brand.night },
       },
     ],
+    ['expo-build-properties', buildProperties],
   ],
 };
 
