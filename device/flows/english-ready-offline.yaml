@@ -51,3 +51,21 @@ tags:
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: english-5-study
+- tapOn: 'Formation'
+- scrollUntilVisible:
+    element: 'Browse stories'
+    direction: DOWN
+    timeout: 30000
+- tapOn: 'Browse stories'
+- extendedWaitUntil:
+    visible: 'Story 1 of 50 · .*'
+    timeout: 30000
+- tapOn: 'Story 1 of 50 · .*'
+- extendedWaitUntil:
+    visible: 'Picture for frame 1'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible: 'This frame has no picture in the story pictures.'
+- assertNotVisible: 'Story pictures are not on this phone yet.*'
+- takeScreenshot: english-6-story-picture

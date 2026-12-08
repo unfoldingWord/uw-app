@@ -33,3 +33,12 @@ zip as before, so placement, checksums, provenance and events are unchanged. The
 approximate and gates nothing, and nothing in the app shows it: its one reader is the free-space check before an
 install. The cost stated above changes: the binary carries less, and for a moment during first launch the phone
 holds a decoded zip in its cache beside the copy being unpacked.
+
+The same day the pictures changed too (PRD decision 110). The build still writes the Image Pack from the JPEG
+pictures `en_obs` cites and verifies it against the lock, which pins those source pictures; it then re-encodes each
+as WebP (quality 50, effort 6), and the carried burrito records in its flavor that its pictures are re-encodings,
+by which recipe and of which source pictures, under the release's unchanged provenance and licence. The lock
+(version 5) pins the recipe beside the source; the WebP bytes are derived and gate nothing. The Image Pack went
+from 37.8 MB to 15.0 MB carried, and the carried content as a whole from 73.6 MB to 32.1 MB. A build from
+before this change looks pictures up by exact file name and would show none from a WebP pack; no path hands it
+one, because a transfer sends a Language Pack or the app and never the Image Pack.

@@ -84,6 +84,7 @@
     "playwright-core": "1.56.1",
     "prettier": "^3.9.9",
     "react-native-web": "^0.21.3",
+    "sharp": "^0.35.6",
     "sql.js": "^1.14.2",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",

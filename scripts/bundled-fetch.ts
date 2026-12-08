@@ -3,6 +3,7 @@ import { fetchBytes } from './contract-live';
 import { carryRecipe } from './bundled/carry';
 import { fetchBundled } from './bundled/fetch';
 import { carriedDirectory, lockPath, parseLock, platformModule, platformModulePath } from './bundled/lock';
+import { recipeText, sharpReencoding } from './bundled/pictures';
 
 const megabyte = 1_000_000;
 
@@ -35,14 +36,15 @@ async function main(): Promise<number> {
     return 1;
   }
   const started = Date.now();
-  const report = await fetchBundled(lock, (url) => fetchBytes(url), carriedDirectory);
+  const reencoding = sharpReencoding();
+  const report = await fetchBundled(lock, (url) => fetchBytes(url), carriedDirectory, reencoding);
   for (const archive of report.archives) {
     console.log(
       `  ${archive.file}: ${megabytes(archive.bytes)} MB carried, ${megabytes(archive.placed)} MB on the phone, ${archive.kept ? 'already present' : 'made'} in ${seconds(archive.ms)} s`,
     );
   }
   console.log(
-    `bundled:fetch: pass, ${lock.archives.length} archives for ${lock.language}, ${megabytes(report.bytes)} MB carried (${carryRecipe}) for ${megabytes(report.placed)} MB on the phone, verified by primary revision, upstream revisions, ingredients digest, metadata.json sections and the content contract before and after compression, and placed offline in the sim; ${report.written.length} made, ${report.kept.length} already present${report.removed.length > 0 ? `, ${report.removed.length} stale removed` : ''}, in ${seconds(Date.now() - started)} s`,
+    `bundled:fetch: pass, ${lock.archives.length} archives for ${lock.language}, ${megabytes(report.bytes)} MB carried (${carryRecipe}; pictures ${recipeText(reencoding.recipe)} by ${reencoding.encoder}) for ${megabytes(report.placed)} MB on the phone, verified by primary revision, upstream revisions, ingredients digest, metadata.json sections and the content contract before and after compression, and placed offline in the sim; ${report.written.length} made, ${report.kept.length} already present${report.removed.length > 0 ? `, ${report.removed.length} stale removed` : ''}, in ${seconds(Date.now() - started)} s`,
   );
   return 0;
 }

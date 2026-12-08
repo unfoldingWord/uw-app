@@ -53,3 +53,62 @@ export function silentM4a(seconds: number): Uint8Array {
   ];
   return Uint8Array.from([...fileTypeBox, ...compatibleBrands, ...freeBox]);
 }
+
+const riff = [0x52, 0x49, 0x46, 0x46];
+const webpLossless = [0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x4c];
+const losslessSignature = 0x2f;
+const literalBits = 8;
+
+type Bits = { readonly bytes: number[]; used: number };
+
+function pushBits(bits: Bits, value: number, count: number): void {
+  for (let bit = 0; bit < count; bit += 1) {
+    if (bits.used % 8 === 0) {
+      bits.bytes.push(0);
+    }
+    const last = bits.bytes.length - 1;
+    bits.bytes[last] = (bits.bytes[last] ?? 0) | (((value >> bit) & 1) << (bits.used % 8));
+    bits.used += 1;
+  }
+}
+
+function pushOneSymbolCode(bits: Bits, symbol: number | undefined): void {
+  pushBits(bits, 1, 1);
+  pushBits(bits, 0, 1);
+  if (symbol === undefined) {
+    pushBits(bits, 0, 1);
+    pushBits(bits, 0, 1);
+    return;
+  }
+  pushBits(bits, 1, 1);
+  pushBits(bits, symbol & 0xff, literalBits);
+}
+
+function littleEndian(value: number): number[] {
+  return [value & 0xff, (value >> 8) & 0xff, (value >> 16) & 0xff, (value >> 24) & 0xff];
+}
+
+export function colourWebp(red: number, green: number, blue: number): Uint8Array {
+  const bits: Bits = { bytes: [], used: 0 };
+  pushBits(bits, 0, 14);
+  pushBits(bits, 0, 14);
+  pushBits(bits, 0, 1);
+  pushBits(bits, 0, 3);
+  pushBits(bits, 0, 1);
+  pushBits(bits, 0, 1);
+  pushBits(bits, 0, 1);
+  pushOneSymbolCode(bits, green);
+  pushOneSymbolCode(bits, red);
+  pushOneSymbolCode(bits, blue);
+  pushOneSymbolCode(bits, 0xff);
+  pushOneSymbolCode(bits, undefined);
+  const data = [losslessSignature, ...bits.bytes];
+  const padded = data.length % 2 === 0 ? data : [...data, 0];
+  return Uint8Array.from([
+    ...riff,
+    ...littleEndian(webpLossless.length + 4 + padded.length),
+    ...webpLossless,
+    ...littleEndian(data.length),
+    ...padded,
+  ]);
+}

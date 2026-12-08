@@ -4,6 +4,7 @@ import {
   academyArticle,
   audioClips,
   images,
+  imageStems,
   movements,
   stories,
   storyNoteRows,
@@ -11,7 +12,7 @@ import {
   storyWordLinkRows,
   wordArticle,
 } from './loaders';
-import { movementSectionOrder, storiesBook } from './layout';
+import { movementSectionOrder, pictureStem, storiesBook } from './layout';
 import { renderMarkdown } from './markdown';
 import { isStudyResource } from './readings';
 import type { Entry } from './tables';
@@ -90,17 +91,23 @@ export async function imageFor(
   if (name === undefined) {
     return undefined;
   }
-  const own = (await images(library, storyEntry)).get(name);
+  const own = await pictureIn(library, storyEntry, name);
   if (own !== undefined) {
     return { name, path: own, provenance: storyEntry.provenance };
   }
   for (const entry of library.all().filter((item) => item.kind === 'images')) {
-    const shared = (await images(library, entry)).get(name);
+    const shared = await pictureIn(library, entry, name);
     if (shared !== undefined) {
       return { name, path: shared, provenance: entry.provenance };
     }
   }
   return undefined;
+}
+
+async function pictureIn(library: Library, entry: Entry, name: string): Promise<string | undefined> {
+  return (
+    (await images(library, entry)).get(name) ?? (await imageStems(library, entry)).get(pictureStem(name))
+  );
 }
 
 async function storyHelps(library: Library, language: string, story: number) {

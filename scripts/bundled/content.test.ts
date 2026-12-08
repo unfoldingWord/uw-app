@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -6,8 +6,9 @@ import { readArchive, writeArchive } from '@lib/burrito/archive';
 import { fromUtf8, md5Hex, metadataPath, utf8 } from '@lib/burrito/files';
 import { validate } from '@lib/burrito/validate';
 import { packRows } from '@lib/packs/burrito';
+import { fixtureReencoding, reencodedOf } from '@sim/pictures';
 import { createWorld, type World } from '@sim/world';
-import { carriedNameOf, opened } from './carry';
+import { carriedNameOf, compressed, opened, storedArchive } from './carry';
 import { BundledUnverified, fetchBundled } from './fetch';
 import { driftOf, lockText, type BundledLock, type LockedArchive } from './lock';
 import { resolveLock } from './resolve';
@@ -81,6 +82,7 @@ let fixtureLock: Promise<BundledLock> | undefined;
 
 function qaaLock(): Promise<BundledLock> {
   fixtureLock ??= resolveLock(createWorld(), 'qaa', served(createWorld()), {
+    reencoding: fixtureReencoding,
     today: () => new Date('2026-11-06T04:17:00Z'),
     committed: undefined,
   });
@@ -97,6 +99,7 @@ async function archiveNamed(file: string): Promise<LockedArchive> {
 
 function relocked(read: ReadUrl, committed: BundledLock): Promise<BundledLock> {
   return resolveLock(createWorld(), 'qaa', read, {
+    reencoding: fixtureReencoding,
     today: () => new Date('2026-12-06T04:17:00Z'),
     committed,
   });
@@ -188,7 +191,7 @@ describe('a converter that rewrites every archive without changing its content',
     expect(driftOf(committed, relocks)).toEqual([]);
     expect(await lockText(relocks)).toBe(await lockText(committed));
     const directory = scratch();
-    const report = await fetchBundled(committed, read, directory);
+    const report = await fetchBundled(committed, read, directory, fixtureReencoding);
     expect(report.written).toHaveLength(committed.archives.length);
     const served = readArchive(await read(stories.url));
     const carried = readArchive(opened(readFileSync(join(directory, carriedNameOf(stories.file)))));
@@ -237,7 +240,7 @@ describe('a real change in an archive content', () => {
   it.each(changes)('%s is refused by fetch', async (_name, file, change, said) => {
     const committed = await qaaLock();
     const archive = await archiveNamed(file);
-    const fetching = fetchBundled(committed, rewriting(archive.url, change), scratch());
+    const fetching = fetchBundled(committed, rewriting(archive.url, change), scratch(), fixtureReencoding);
     await expect(fetching).rejects.toBeInstanceOf(BundledUnverified);
     await expect(fetching).rejects.toThrow(file);
     await expect(fetching).rejects.toThrow(said);
@@ -253,7 +256,7 @@ describe('a real change in an archive content', () => {
     const drift = driftOf(committed, await relocked(moved, committed));
     expect(drift).toHaveLength(1);
     expect(drift[0]).toMatch(/upstream qaa\/qaa_tw/);
-    const fetching = fetchBundled(committed, moved, scratch());
+    const fetching = fetchBundled(committed, moved, scratch(), fixtureReencoding);
     await expect(fetching).rejects.toBeInstanceOf(BundledUnverified);
     await expect(fetching).rejects.toThrow(/upstream/);
   });
@@ -267,8 +270,107 @@ describe('an archive whose bytes no longer match its own checksums', () => {
       committed,
       rewriting(archive.url, staleChecksum('ingredients/RUT.tsv')),
       scratch(),
+      fixtureReencoding,
     );
     await expect(fetching).rejects.toBeInstanceOf(BundledUnverified);
     await expect(fetching).rejects.toThrow(/content contract/);
+  });
+});
+
+describe('the story pictures a build carries', () => {
+  const picture = 'https://cdn.door43.org/obs/jpg/360px/obs-en-01-02.jpg';
+
+  function repainted(read: ReadUrl): ReadUrl {
+    return async (url) => {
+      const bytes = await read(url);
+      return url === picture ? bytes.map((byte, index) => (index === 30 ? byte ^ 1 : byte)) : bytes;
+    };
+  }
+
+  it('are pinned by the JPEG pictures they are made from, so a changed source picture is drift and refused', async () => {
+    const committed = await qaaLock();
+    const images = await archiveNamed('obs_images.zip');
+    expect(images.reencoded).toEqual(fixtureReencoding.recipe);
+    const changed = repainted(served(createWorld()));
+    const drift = driftOf(committed, await relocked(changed, committed));
+    expect(drift).toHaveLength(1);
+    expect(drift[0]).toContain('obs_images.zip');
+    expect(drift[0]).toMatch(/digest/);
+    const fetching = fetchBundled(committed, changed, scratch(), fixtureReencoding);
+    await expect(fetching).rejects.toBeInstanceOf(BundledUnverified);
+    await expect(fetching).rejects.toThrow(/obs_images\.zip.*digest/);
+  });
+
+  it('are carried as WebP that says which pictures and which recipe it was made from', async () => {
+    const committed = await qaaLock();
+    const images = await archiveNamed('obs_images.zip');
+    const directory = scratch();
+    await fetchBundled(committed, served(createWorld()), directory, fixtureReencoding);
+    const carried = readArchive(opened(readFileSync(join(directory, carriedNameOf(images.file)))));
+    expect(carried.ok).toBe(true);
+    if (!carried.ok) {
+      return;
+    }
+    const metadata = JSON.parse(fromUtf8(carried.files.get(metadataPath) ?? new Uint8Array())) as Metadata;
+    const pictures = Object.entries(metadata.ingredients).filter(([path]) =>
+      path.startsWith('ingredients/images/'),
+    );
+    expect(pictures.length).toBe(images.content.ingredients - 1);
+    expect(pictures.every(([path, entry]) => path.endsWith('.webp') && entry.mimeType === 'image/webp')).toBe(
+      true,
+    );
+    expect(reencodedOf(carried.files)).toEqual({
+      from: 'image/jpeg',
+      ...fixtureReencoding.recipe,
+      encoder: fixtureReencoding.encoder,
+      source: { ingredients: images.content.ingredients, digest: images.content.digest },
+    });
+    const report = validate(carried.files, { rows: packRows });
+    expect(report.ok && report.row.id).toBe('images');
+  });
+
+  it('are refused when the lock pins another recipe than the build encodes with', async () => {
+    const committed = await qaaLock();
+    const other = { ...fixtureReencoding, recipe: { ...fixtureReencoding.recipe, quality: 80 } };
+    const fetching = fetchBundled(committed, served(createWorld()), scratch(), other);
+    await expect(fetching).rejects.toBeInstanceOf(BundledUnverified);
+    await expect(fetching).rejects.toThrow(/recipe/);
+    const relocks = await resolveLock(createWorld(), 'qaa', served(createWorld()), {
+      reencoding: other,
+      today: () => new Date('2026-12-08T04:17:00Z'),
+      committed,
+    });
+    expect(driftOf(committed, relocks)).toEqual([
+      'obs_images.zip: its pictures are re-encoded by another recipe',
+    ]);
+    expect(relocks.resolved).toBe('2026-12-08');
+  });
+
+  it('are made again when the carried file claims other source pictures or another recipe', async () => {
+    const committed = await qaaLock();
+    const images = await archiveNamed('obs_images.zip');
+    const directory = scratch();
+    await fetchBundled(committed, served(createWorld()), directory, fixtureReencoding);
+    const path = join(directory, carriedNameOf(images.file));
+    const sound = readFileSync(path);
+    const read = readArchive(opened(sound));
+    expect(read.ok).toBe(true);
+    if (!read.ok) {
+      return;
+    }
+    for (const [said, claimed] of [
+      ['"quality": 50', '"quality": 51'],
+      [images.content.digest, 'f'.repeat(64)],
+      ['"from": "image/jpeg"', '"from": "image/png"'],
+    ] as const) {
+      const files = new Map(read.files);
+      const metadata = fromUtf8(files.get(metadataPath) ?? new Uint8Array());
+      expect(metadata).toContain(said);
+      files.set(metadataPath, utf8(metadata.replace(said, claimed)));
+      writeFileSync(path, await compressed(storedArchive(files)));
+      const again = await fetchBundled(committed, served(createWorld()), directory, fixtureReencoding);
+      expect(again.written, claimed).toEqual([carriedNameOf(images.file)]);
+      expect(readFileSync(path).equals(sound), claimed).toBe(true);
+    }
   });
 });

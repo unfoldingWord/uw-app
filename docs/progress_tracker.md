@@ -3,6 +3,57 @@
 What actually ran, append-only, newest first. Each entry says what was run, what was observed, and what was
 not verified.
 
+## 2026-12-08 The carried story pictures are WebP, found by name without the extension (ON-5, LA-3, decision 110), sim, live lock and fetch
+
+Node v22.23.5, 4 cores, sharp 0.35.6 with libwebp 1.6.0 on Linux x64. Nothing ran on a phone, an emulator or EAS.
+No picture was looked at on a phone.
+
+- **Red:** with the fixture bundle's Image Pack re-encoded (one-pixel WebP stand-ins, `sim/pictures.ts`) and the
+  kernel unchanged, `ON-5.the-carried-pictures-are-webp-and-every-frame-finds-its-picture` failed at "frame 2 finds
+  the carried WebP by its name without the extension" (`undefined` where the `.webp` path was expected), and the
+  existing `ON-5.english-ready-offline-on-first-launch` failed at `englishStory?.frames.some((frame) => frame.image
+  !== undefined)`: `sim: 91 scenarios, 89 passed, 2 failed`. `src/lib/corpus/layout.test.ts` failed with
+  `pictureStem is not a function` and `imageStemKeys is not a function`. In `scripts/bundled`, 5 tests failed and
+  `pictures.test.ts` did not load: a version 4 lock still parsed, the image archive pinned no recipe, the carried
+  pack held no `image/webp`, a build with another recipe was not refused.
+- **Green:** `imageFor` looks in a burrito for the cited name, then for a picture whose name matches without its
+  extension, the language's own burrito before the Image Pack. The scenario shows frame 1 from the language's own
+  JPEG, frame 2 from the carried `obs-en-01-02.webp`, every cited frame with a media address, the carried burrito
+  valid as `images` with `flavor.reencoded` naming JPEG, the recipe and the source, a pack built from the catalog
+  on another phone still JPEG and shown, and, after the carried pack is removed and the catalog pack installed,
+  the JPEG pack in its place with the language picture still first. The lock is version 5 and pins `reencoded`
+  for the Image Pack; a changed source picture is drift and refused; a carried pack that claims another recipe,
+  another source digest or another source type is made again; `fetchBundled` refuses a lock whose recipe is not
+  the build's. `pictures.test.ts` encodes a real 640 by 360 JPEG with sharp to a smaller WebP of the same size,
+  the same bytes twice, and decodes the fixture's one-pixel WebP to the colour it was built with.
+- **A fetch that failed, and its cause:** the first cold `npm run bundled:fetch` of this change ended
+  `bundled:fetch: FAIL, fetch failed` after `en_tn.br` was written. The previous entry's fetch downloaded and
+  compressed four archives at once; Brotli runs on libuv's four threads, which DNS lookups also need, so a
+  download that started while four compressions ran could not connect. The 111.5 s run in the previous entry
+  passed with that hazard in it. `fetchBundled` now downloads, verifies and re-encodes everything first, one
+  archive at a time as it did before 2026-12-08, and only then compresses them together; a failed download now
+  names its address. Not reproduced a second time on purpose; the cause is an inference from the code and the
+  one failure.
+- **Live:** `npm run bundled:lock` (44.5 s, re-encoding once to measure): the diff to the version 4 lock is the
+  version, the Image Pack's `bytes` (49,299,875 to 15,724,356) and its `reencoded` recipe; 261.3 MB on the phone.
+  `npm run bundled:fetch`, nothing cached: 14 made in 111.9 s (30.7 s before both changes), 32,138,736 bytes
+  carried where 73,578,108 were: the 13 text archives 17,121,001 (the same bytes per file as the previous entry's
+  run), `obs_images.br` 15,017,735 where `obs_images.zip` was 37,838,612. With the text present and only the
+  pictures to make (before the reordering above): 61.0 s. The 598 WebP pictures are 15,521,972 bytes, 31.6 percent of the JPEG bytes
+  (49,099,580), all 640 by 360 like their sources; PSNR against the decoded JPEG is 32.3 dB on average and
+  28.0 dB at the lowest (`obs-en-16-18`), which looked a little softer in the fine line work beside its JPEG on
+  a desktop and otherwise the same.
+- **Verify:** `npm run verify` online, from a copy outside `/home/user/uw-app`, exit 0: 1005 tests in 106 files,
+  knip, the checks, `sim: 91 scenarios, 91 passed, 0 failed`, trace 52 Must 0 unproven, contract 22 fixtures and
+  every live release ok but the known `en_obs-tf` gap, `bundle` Android and iOS pass with 14 stand-in archives.
+  `npm run bundle` with the 14 fetched files: Android and iOS pass, 14 carried archives each.
+- **Not verified:** WebP pictures drawn by React Native's `Image` on Android or iOS; how quality 50 looks on a
+  phone screen; the APK size (73.6 MB less 32.1 MB suggests about 41 MB smaller than 147.2 MB; no build made
+  it); sharp installing and encoding on macOS or on EAS; that libwebp on another machine gives the same bytes
+  (the lock does not need it to). `device/flows/english-ready-offline.yaml` gained story steps (open story 1,
+  assert neither picture notice shows, screenshot) that Maestro has not run, in a flow tagged `optional`. No
+  scenario calls `update` on the Image Pack: the fixtures hold one `en_obs` release.
+
 ## 2026-12-08 The carried text is one Brotli stream over a stored zip (ON-5, decision 109), sim, live lock and fetch, desktop JVM
 
 Node v22.23.5, 4 cores. Nothing ran on a phone, an emulator or EAS. The Swift was not compiled anywhere. The

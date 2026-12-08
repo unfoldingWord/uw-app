@@ -222,7 +222,7 @@ export const carriedArchives: readonly CarriedArchive[] = [
     title: 'unfoldingWord® Open Bible Stories',
     subject: 'Open Bible Stories',
     published: '2023-03-03T22:23:30Z',
-    bytes: 49299875,
+    bytes: 15724356,
     asset: obsImagesArchive,
   },
 ];

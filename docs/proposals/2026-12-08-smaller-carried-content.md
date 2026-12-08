@@ -122,11 +122,29 @@ the catalog and a language override all show. A 40-picture sample measured 32 pe
 - ADR 0015 gains a dated note; its decision stands. ADR 0006 gains nothing: the carried Image Pack is still the
   app-written burrito, re-encoded at build time and saying so.
 
+## Measured after the change
+
+Live lock and fetch on 2026-12-08, 4 cores, nothing cached. The lock is version 4 after the text change and
+version 5 once it pins the picture recipe.
+
+| | Before | After |
+|---|---|---|
+| 13 text archives | 35.74 MB | 17.12 MB |
+| Image Pack | 37.84 MB (598 JPEG, 49.10 MB of pictures) | 15.02 MB (598 WebP, 15.52 MB of pictures) |
+| Carried in all | 73.58 MB | 32.14 MB |
+| `npm run bundled:fetch`, nothing cached | 30.7 s | 111.9 s |
+| `npm run bundled:fetch`, everything cached | not measured | 13.0 s (measured after the text change) |
+| The zips the phone adopts and unpacks | 294.8 MB | 261.3 MB |
+
 ## Not settled by this proposal
 
-- Phones on v0.0.4 or older accept a WebP Image Pack from a newer phone (their validator admits any `image/`
-  type) but look pictures up by exact file name, so they would show no pictures from it. v0.0.x builds are test
-  builds; the fix for them is the update.
+- A build at v0.0.4 or older admits a WebP Image Pack (its validator takes any `image/` type) but looks pictures
+  up by exact file name, so it would show none from one. No path hands it one: a transfer offers a Language Pack
+  or the app, never the Image Pack (`prepareOffer` in `src/lib/transfer/sender.ts`), and a catalog download on
+  that build writes JPEG. Only a WebP Image Pack imported as a file would do it.
+- A catalog update of the Image Pack (LA-7) replaces the carried WebP pack with the JPEG pack the phone builds,
+  about 49 MB where the carried one unpacks to 16 MB. The scenario proves a JPEG pack taking the carried pack's
+  place after a removal; no fixture release lets it call `update` on the Image Pack.
 - First launch now writes the text three times (decode, adopt, unpack) where it wrote it twice. Making
   `Files.adopt` move a file that is already in the cache directory would save one copy; it changes a port
   adapter every import path uses, so it waits for a measurement on a phone.

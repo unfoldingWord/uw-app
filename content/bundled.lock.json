@@ -1,6 +1,6 @@
 {
   "format": "uw-bundled-lock",
-  "version": 4,
+  "version": 5,
   "language": "en",
   "resolved": "2026-12-08",
   "archives": [
@@ -497,7 +497,7 @@
       "title": "unfoldingWord® Open Bible Stories",
       "subject": "Open Bible Stories",
       "published": "2023-03-03T22:23:30Z",
-      "bytes": 49299875,
+      "bytes": 15724356,
       "url": "https://git.door43.org/unfoldingWord/en_obs/sb/v9.zip",
       "content": {
         "primary": {
@@ -519,7 +519,12 @@
           "type": "765eaa1ed7f63b8d8bddc36e57b7e0caa176a94014061f509b9bab9b5c5a434e"
         }
       },
-      "built": "images"
+      "built": "images",
+      "reencoded": {
+        "format": "webp",
+        "quality": 50,
+        "effort": 6
+      }
     }
   ]
 }

@@ -15,10 +15,12 @@ import { validate } from '@lib/burrito/validate';
 import { packRows } from '@lib/packs/burrito';
 import type { BundledArchive } from '@lib/ports';
 import { builtImageArchive } from '@sim/bundled';
+import { reencodedPictures, type Reencoding } from '@sim/pictures';
 import { createWorld } from '@sim/world';
 import { carriedNameOf, carryRecipe, compressed, opened, recipeOf, storedArchive } from './carry';
 import { contentDifference, contentOf } from './content';
 import type { BundledLock, LockedArchive } from './lock';
+import { recipeText, reencodedProblem, sameRecipe } from './pictures';
 import { allowlisted, serveImageSources, type ReadUrl } from './sources';
 
 export type CarriedFile = {
@@ -37,8 +39,6 @@ export type FetchReport = {
   readonly placed: number;
   readonly archives: readonly CarriedFile[];
 };
-
-const parallelArchives = 4;
 
 export class BundledUnverified extends Error {}
 
@@ -59,6 +59,16 @@ function carriedOf(archive: LockedArchive): BundledArchive {
   };
 }
 
+function carriedProblem(archive: LockedArchive, files: BurritoFiles): string | undefined {
+  if (archive.reencoded === undefined) {
+    return pinProblem(archive, files);
+  }
+  const problem = reencodedProblem({ content: archive.content, reencoded: archive.reencoded }, files);
+  return problem === undefined
+    ? undefined
+    : `${archive.file} is not the Image Pack the lock pins, re-encoded: ${problem}`;
+}
+
 function pinProblem(archive: LockedArchive, files: BurritoFiles): string | undefined {
   const content = contentOf(files);
   if (typeof content === 'string') {
@@ -70,12 +80,14 @@ function pinProblem(archive: LockedArchive, files: BurritoFiles): string | undef
     : `${archive.file} is not the content the lock pins: ${difference}; run npm run bundled:lock if the release changed`;
 }
 
-function verified(archive: LockedArchive, bytes: Uint8Array): BurritoFiles {
+type Problem = (archive: LockedArchive, files: BurritoFiles) => string | undefined;
+
+function verified(archive: LockedArchive, bytes: Uint8Array, problemOf: Problem): BurritoFiles {
   const read = readArchive(bytes);
   if (!read.ok) {
     throw new BundledUnverified(`${archive.file} is not a readable archive: ${read.rule} at ${read.path}`);
   }
-  const problem = pinProblem(archive, read.files);
+  const problem = problemOf(archive, read.files);
   if (problem !== undefined) {
     throw new BundledUnverified(problem);
   }
@@ -147,60 +159,70 @@ function keptOnDisk(path: string, archive: LockedArchive): Uint8Array | undefine
   }
   const read = readArchive(stored);
   return read.ok &&
-    pinProblem(archive, read.files) === undefined &&
+    carriedProblem(archive, read.files) === undefined &&
     sameBytes(storedArchive(read.files), stored)
     ? stored
     : undefined;
 }
 
-async function carriedFrom(archive: LockedArchive, read: ReadUrl): Promise<Uint8Array> {
+async function storedFrom(
+  archive: LockedArchive,
+  read: ReadUrl,
+  reencoding: Reencoding,
+): Promise<Uint8Array> {
   const source = archive.built === 'images' ? await builtImages(archive, read) : await read(archive.url);
-  const stored = storedArchive(verified(archive, source));
-  verified(archive, stored);
-  const carried = await compressed(stored);
-  if (!sameBytes(opened(carried), stored)) {
-    throw new BundledUnverified(`${archive.file} does not open to the archive it was compressed from`);
-  }
-  return carried;
+  const files = verified(archive, source, pinProblem);
+  const stored = storedArchive(
+    archive.reencoded === undefined ? files : await reencodedPictures(files, reencoding),
+  );
+  verified(archive, stored, carriedProblem);
+  return stored;
 }
 
-async function carry(
+type Prepared = {
+  readonly archive: LockedArchive;
+  readonly path: string;
+  readonly stored: Uint8Array;
+  readonly kept: boolean;
+  readonly preparedMs: number;
+};
+
+async function prepared(
   archive: LockedArchive,
   read: ReadUrl,
   directory: string,
-): Promise<{ carried: CarriedFile; stored: Uint8Array }> {
+  reencoding: Reencoding,
+): Promise<Prepared> {
   const started = Date.now();
-  const name = carriedNameOf(archive.file);
-  const path = join(directory, name);
+  const path = join(directory, carriedNameOf(archive.file));
   const kept = keptOnDisk(path, archive);
   if (kept !== undefined) {
-    verified(archive, kept);
-    return {
-      carried: {
-        file: name,
-        bytes: statSync(path).size,
-        placed: kept.byteLength,
-        kept: true,
-        ms: Date.now() - started,
-      },
-      stored: kept,
-    };
+    verified(archive, kept, carriedProblem);
   }
-  const carried = await carriedFrom(archive, read);
+  const stored = kept ?? (await storedFrom(archive, read, reencoding));
+  return { archive, path, stored, kept: kept !== undefined, preparedMs: Date.now() - started };
+}
+
+async function written(item: Prepared): Promise<CarriedFile> {
+  const { archive, path, stored } = item;
+  const file = carriedNameOf(archive.file);
+  if (item.kept) {
+    return { file, bytes: statSync(path).size, placed: stored.byteLength, kept: true, ms: item.preparedMs };
+  }
+  const started = Date.now();
+  const carried = await compressed(stored);
   const partial = `${path}.partial`;
   writeFileSync(partial, carried);
   renameSync(partial, path);
-  const stored = opened(readFileSync(path));
-  verified(archive, stored);
+  if (!sameBytes(opened(readFileSync(path)), stored)) {
+    throw new BundledUnverified(`${file} does not open to the archive it was compressed from`);
+  }
   return {
-    carried: {
-      file: name,
-      bytes: carried.byteLength,
-      placed: stored.byteLength,
-      kept: false,
-      ms: Date.now() - started,
-    },
-    stored,
+    file,
+    bytes: carried.byteLength,
+    placed: stored.byteLength,
+    kept: false,
+    ms: item.preparedMs + Date.now() - started,
   };
 }
 
@@ -208,22 +230,30 @@ export async function fetchBundled(
   lock: BundledLock,
   read: ReadUrl,
   directory: string,
+  reencoding: Reencoding,
 ): Promise<FetchReport> {
   const guarded = allowlisted(read);
-  mkdirSync(directory, { recursive: true });
-  const largestFirst = [...lock.archives].sort((left, right) => right.bytes - left.bytes);
-  const done = new Map<string, { carried: CarriedFile; stored: Uint8Array }>();
-  const worker = async (): Promise<void> => {
-    for (let archive = largestFirst.shift(); archive !== undefined; archive = largestFirst.shift()) {
-      done.set(archive.file, await carry(archive, guarded, directory));
+  for (const archive of lock.archives) {
+    if (archive.reencoded !== undefined && !sameRecipe(archive.reencoded, reencoding.recipe)) {
+      throw new BundledUnverified(
+        `${archive.file}: the lock pins the picture recipe ${recipeText(archive.reencoded)} and this build encodes with ${recipeText(reencoding.recipe)}; run npm run bundled:lock`,
+      );
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(parallelArchives, lock.archives.length) }, worker));
-  const archives = lock.archives.flatMap((archive) => {
-    const result = done.get(archive.file);
-    return result === undefined ? [] : [result.carried];
-  });
-  await placedOffline(lock, new Map([...done.entries()].map(([file, result]) => [file, result.stored])));
+  }
+  mkdirSync(directory, { recursive: true });
+  const ready: Prepared[] = [];
+  for (const archive of lock.archives) {
+    ready.push(await prepared(archive, guarded, directory, reencoding));
+  }
+  const largestFirst = [...ready].sort((left, right) => right.stored.byteLength - left.stored.byteLength);
+  const made = new Map<string, CarriedFile>();
+  await Promise.all(
+    largestFirst.map(async (item) => {
+      made.set(item.archive.file, await written(item));
+    }),
+  );
+  const archives = lock.archives.flatMap((archive) => made.get(archive.file) ?? []);
+  await placedOffline(lock, new Map(ready.map((item) => [item.archive.file, item.stored])));
   const locked = new Set(archives.map((archive) => archive.file));
   const removed: string[] = [];
   for (const name of readdirSync(directory)) {

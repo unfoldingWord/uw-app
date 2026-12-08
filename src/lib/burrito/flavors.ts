@@ -41,6 +41,7 @@ export const mimeTypes = {
   mp3: 'audio/mpeg',
   m4a: 'audio/mp4',
   jpeg: 'image/jpeg',
+  webp: 'image/webp',
 } as const;
 
 const usfmMimeTypes: ReadonlySet<string> = new Set([mimeTypes.usfm, 'text/x-usfm', 'text/usfm']);

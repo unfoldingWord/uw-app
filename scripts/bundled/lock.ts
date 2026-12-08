@@ -6,6 +6,7 @@ import { readArchive } from '@lib/burrito/archive';
 import { isAllowedUrl } from '@lib/network';
 import type { BundledArchive } from '@lib/ports';
 import type { BuiltBundle } from '@sim/bundled';
+import type { PictureRecipe } from '@sim/pictures';
 import { carriedNameOf, storedArchive } from './carry';
 import {
   contentDifference,
@@ -25,12 +26,13 @@ export const platformModulePath = join(repositoryRoot, 'src', 'platform', 'bundl
 
 export const lockFormat = 'uw-bundled-lock';
 
-export const lockVersion = 4;
+export const lockVersion = 5;
 
 export type LockedArchive = BundledArchive & {
   readonly url: string;
   readonly content: ContentPin;
   readonly built?: 'images';
+  readonly reencoded?: PictureRecipe;
 };
 
 export type BundledLock = {
@@ -69,7 +71,32 @@ function archiveProblem(archive: LockedArchive): string | undefined {
   if ((archive.row === 'images') !== (archive.built === 'images')) {
     return `${archive.file}: only the Image Pack is built from its release`;
   }
+  if ((archive.row === 'images') !== (archive.reencoded !== undefined)) {
+    return `${archive.file}: the Image Pack, and only it, pins the recipe its pictures are re-encoded by`;
+  }
   return undefined;
+}
+
+const highestQuality = 100;
+
+const highestEffort = 6;
+
+function recipeOf(value: unknown): PictureRecipe | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+  const { format, quality, effort } = value as Record<string, unknown>;
+  return format === 'webp' &&
+    typeof quality === 'number' &&
+    Number.isInteger(quality) &&
+    quality >= 1 &&
+    quality <= highestQuality &&
+    typeof effort === 'number' &&
+    Number.isInteger(effort) &&
+    effort >= 0 &&
+    effort <= highestEffort
+    ? { format, quality, effort }
+    : undefined;
 }
 
 function archiveOf(value: unknown): LockedArchive | string {
@@ -106,6 +133,10 @@ function archiveOf(value: unknown): LockedArchive | string {
   if (content === undefined) {
     return `${read.file ?? 'an archive'} pins no primary revision, upstream revisions, ingredients digest and metadata digests`;
   }
+  const reencoded = recipeOf(record.reencoded);
+  if (record.reencoded !== undefined && reencoded === undefined) {
+    return `${read.file ?? 'an archive'} pins a picture recipe that is not webp with a quality and an effort`;
+  }
   const archive: LockedArchive = {
     file: read.file ?? '',
     pack: read.pack ?? '',
@@ -122,6 +153,7 @@ function archiveOf(value: unknown): LockedArchive | string {
     url: read.url ?? '',
     content,
     ...(record.built === 'images' ? { built: 'images' as const } : {}),
+    ...(reencoded === undefined ? {} : { reencoded }),
   };
   return archiveProblem(archive) ?? archive;
 }
@@ -175,6 +207,7 @@ export function lockOf(
   bundle: BuiltBundle,
   language: string,
   resolved: string,
+  recipe: PictureRecipe,
   seen?: Map<string, readonly IngredientPin[]>,
 ): BundledLock {
   return {
@@ -202,7 +235,7 @@ export function lockOf(
         bytes: storedArchive(read.files).byteLength,
         url,
         content: content.pin,
-        ...(archive.row === 'images' ? { built: 'images' as const } : {}),
+        ...(archive.row === 'images' ? { built: 'images' as const, reencoded: recipe } : {}),
       };
     }),
   };
@@ -255,7 +288,10 @@ export function driftOf(
         contentDifference(locked.content, archive.content, {
           locked: detail.locked?.get(archive.file),
           found: detail.found?.get(archive.file),
-        }) ?? 'its catalog entry differs';
+        }) ??
+        (JSON.stringify(locked.reencoded) === JSON.stringify(archive.reencoded)
+          ? 'its catalog entry differs'
+          : 'its pictures are re-encoded by another recipe');
       drift.push(`${archive.file}: ${release}${content}`);
     }
   }

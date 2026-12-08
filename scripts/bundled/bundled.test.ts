@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { fixtureReencoding } from '@sim/pictures';
 import { createWorld, type World } from '@sim/world';
 import { carriedAssetCount, placeStandIns, readCarriedLock } from '../bundle/carried';
 import { carriedNameOf, carryRecipe, compressed, opened, recipeOf } from './carry';
@@ -43,6 +44,7 @@ let fixtureLock: Promise<BundledLock> | undefined;
 
 function qaaLock(): Promise<BundledLock> {
   fixtureLock ??= resolveLock(createWorld(), 'qaa', served(createWorld()), {
+    reencoding: fixtureReencoding,
     today: () => new Date('2026-11-06T04:17:00Z'),
     committed: undefined,
   });
@@ -74,6 +76,7 @@ describe('the bundled lock', () => {
     const committed = await qaaLock();
     const later = () => new Date('2026-12-02T04:17:00Z');
     const unchanged = await resolveLock(createWorld(), 'qaa', served(createWorld()), {
+      reencoding: fixtureReencoding,
       today: later,
       committed,
     });
@@ -86,6 +89,7 @@ describe('the bundled lock', () => {
       archives: [...rest, ...(first ? [{ ...first, tag: 'v0' }] : [])],
     };
     const moved = await resolveLock(createWorld(), 'qaa', served(createWorld()), {
+      reencoding: fixtureReencoding,
       today: later,
       committed: behind,
     });
@@ -118,6 +122,22 @@ describe('the bundled lock', () => {
     expect(parseLock(JSON.stringify({ ...lock, version: 1 }))).toMatchObject({ ok: false });
     expect(parseLock(JSON.stringify({ ...lock, version: 2 }))).toMatchObject({ ok: false });
     expect(parseLock(JSON.stringify({ ...lock, version: 3 }))).toMatchObject({ ok: false });
+    expect(parseLock(JSON.stringify({ ...lock, version: 4 }))).toMatchObject({ ok: false });
+    const images = lock.archives.find((archive) => archive.row === 'images');
+    expect(images?.reencoded).toEqual({ format: 'webp', quality: 50, effort: 6 });
+    const withImages = (change: Record<string, unknown>) =>
+      JSON.stringify({ ...lock, archives: [{ ...images, ...change }] });
+    expect(parseLock(withImages({}))).toMatchObject({ ok: true });
+    expect(parseLock(withImages({ reencoded: undefined }))).toMatchObject({ ok: false });
+    expect(parseLock(withImages({ reencoded: { format: 'avif', quality: 50, effort: 6 } }))).toMatchObject({
+      ok: false,
+    });
+    expect(parseLock(withImages({ reencoded: { format: 'webp', quality: 0, effort: 6 } }))).toMatchObject({
+      ok: false,
+    });
+    expect(parseLock(withFirst({ reencoded: { format: 'webp', quality: 50, effort: 6 } }))).toMatchObject({
+      ok: false,
+    });
     expect(parseLock(withFirst({ file: 'qaa-obs.zip' }))).toMatchObject({ ok: false });
     expect(parseLock(withFirst({ pack: 'image:obs' }))).toMatchObject({ ok: false });
     expect(readCarriedLock(join(scratch(), 'missing.json'))).toMatch(/missing/);
@@ -149,7 +169,7 @@ describe('bundled:fetch', () => {
     const lock = await qaaLock();
     const directory = scratch();
     writeFileSync(join(directory, 'stale.zip'), 'left from an older lock');
-    const first = await fetchBundled(lock, served(createWorld()), directory);
+    const first = await fetchBundled(lock, served(createWorld()), directory, fixtureReencoding);
     expect(first.written).toHaveLength(lock.archives.length);
     expect(first.removed).toEqual(['stale.zip']);
     expect(readdirSync(directory).sort()).toEqual(
@@ -165,7 +185,7 @@ describe('bundled:fetch', () => {
     expect(first.archives.map((archive) => archive.file)).toEqual(
       lock.archives.map((archive) => carriedNameOf(archive.file)),
     );
-    const second = await fetchBundled(lock, served(createWorld()), directory);
+    const second = await fetchBundled(lock, served(createWorld()), directory, fixtureReencoding);
     expect(second.kept).toHaveLength(lock.archives.length);
     expect(second.written).toEqual([]);
     expect(second.bytes).toBe(first.bytes);
@@ -174,8 +194,8 @@ describe('bundled:fetch', () => {
   it('carries the same bytes whenever and wherever it runs', async () => {
     const lock = await qaaLock();
     const [here, there] = [scratch(), scratch()];
-    await fetchBundled(lock, served(createWorld()), here);
-    await fetchBundled(lock, served(createWorld()), there);
+    await fetchBundled(lock, served(createWorld()), here, fixtureReencoding);
+    await fetchBundled(lock, served(createWorld()), there, fixtureReencoding);
     for (const archive of lock.archives) {
       const name = carriedNameOf(archive.file);
       expect(sha256Of(readFileSync(join(there, name))), name).toBe(sha256Of(readFileSync(join(here, name))));
@@ -185,7 +205,7 @@ describe('bundled:fetch', () => {
   it('makes again a carried file that is cut short, damaged or not made by this recipe, and keeps the rest', async () => {
     const lock = await qaaLock();
     const directory = scratch();
-    await fetchBundled(lock, served(createWorld()), directory);
+    await fetchBundled(lock, served(createWorld()), directory, fixtureReencoding);
     const pathOf = (file: string): string => join(directory, carriedNameOf(file));
     const sound = new Map(lock.archives.map((archive) => [archive.file, readFileSync(pathOf(archive.file))]));
     const whole = (file: string): Buffer => sound.get(file) ?? Buffer.alloc(0);
@@ -199,7 +219,7 @@ describe('bundled:fetch', () => {
     writeFileSync(pathOf('qaa_tn.zip'), damaged);
     writeFileSync(pathOf('qaa_tq.zip'), await compressed(source));
     writeFileSync(pathOf('qaa_ta.zip'), source);
-    const again = await fetchBundled(lock, served(createWorld()), directory);
+    const again = await fetchBundled(lock, served(createWorld()), directory, fixtureReencoding);
     expect([...again.written].sort()).toEqual(['qaa_ta.br', 'qaa_tn.br', 'qaa_tq.br', 'qaa_ult.br']);
     expect(again.kept).toHaveLength(lock.archives.length - 4);
     for (const archive of lock.archives) {
