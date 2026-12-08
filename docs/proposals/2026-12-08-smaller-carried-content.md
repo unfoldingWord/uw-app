@@ -3,7 +3,7 @@
 Status: approved by the requirements owner in chat on 2026-12-08. Shown both parts and their sizes, he answered
 "Let's do it all" and, for the pictures, "go with the smallest option". The smallest option that works on every
 phone the app supports is WebP at quality 50: AVIF is smaller still, but Android before 12 cannot decode it and
-the app supports those phones. Recorded as PRD decisions 109 (text) and 110 (pictures), numbered after the build
+the app supports those phones. Recorded as PRD decisions 108 (text) and 109 (pictures), numbered after the build
 settings change that is in flight; a dated note on ADR 0015 records the change to what a build carries. No
 content is removed.
 

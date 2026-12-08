@@ -3,7 +3,7 @@
 What actually ran, append-only, newest first. Each entry says what was run, what was observed, and what was
 not verified.
 
-## 2026-12-08 The carried story pictures are WebP, found by name without the extension (ON-5, LA-3, decision 110), sim, live lock and fetch
+## 2026-12-08 The carried story pictures are WebP, found by name without the extension (ON-5, LA-3, decision 109), sim, live lock and fetch
 
 Node v22.23.5, 4 cores, sharp 0.35.6 with libwebp 1.6.0 on Linux x64. Nothing ran on a phone, an emulator or EAS.
 No picture was looked at on a phone.
@@ -54,7 +54,7 @@ No picture was looked at on a phone.
   assert neither picture notice shows, screenshot) that Maestro has not run, in a flow tagged `optional`. No
   scenario calls `update` on the Image Pack: the fixtures hold one `en_obs` release.
 
-## 2026-12-08 The carried text is one Brotli stream over a stored zip (ON-5, decision 109), sim, live lock and fetch, desktop JVM
+## 2026-12-08 The carried text is one Brotli stream over a stored zip (ON-5, decision 108), sim, live lock and fetch, desktop JVM
 
 Node v22.23.5, 4 cores. Nothing ran on a phone, an emulator or EAS. The Swift was not compiled anywhere. The
 Kotlin was compiled and run on a desktop JVM, not on Android.

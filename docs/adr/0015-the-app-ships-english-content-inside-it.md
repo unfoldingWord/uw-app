@@ -22,7 +22,7 @@ statement the corpus shows as every story's provenance, and an ingredient's scop
 passed `bundled:fetch`; that broke the rule that provenance travels with content unchanged. A changed section is
 drift for `bundled:lock` and refused by `bundled:fetch`, named by section.
 
-On 2026-12-08 what a build carries changed form, not content (PRD decision 109,
+On 2026-12-08 what a build carries changed form, not content (PRD decision 108,
 `docs/proposals/2026-12-08-smaller-carried-content.md`). Each locked archive is still downloaded and verified
 against its pins and the content contract; `npm run bundled:fetch` then writes the burrito as a zip with no
 compression and compresses that one file with Brotli, and the build carries `content/bundled/<name>.br`. The phone
@@ -34,7 +34,7 @@ approximate and gates nothing, and nothing in the app shows it: its one reader i
 install. The cost stated above changes: the binary carries less, and for a moment during first launch the phone
 holds a decoded zip in its cache beside the copy being unpacked.
 
-The same day the pictures changed too (PRD decision 110). The build still writes the Image Pack from the JPEG
+The same day the pictures changed too (PRD decision 109). The build still writes the Image Pack from the JPEG
 pictures `en_obs` cites and verifies it against the lock, which pins those source pictures; it then re-encodes each
 as WebP (quality 50, effort 6), and the carried burrito records in its flavor that its pictures are re-encodings,
 by which recipe and of which source pictures, under the release's unchanged provenance and licence. The lock
