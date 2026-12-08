@@ -29,6 +29,16 @@ recorded run on a phone; **blocked** names the missing input and its owner.
   `arm64-v8a` and `armeabi-v7a` (decision 106). A phone must show English and the stories with pictures after a
   first launch in airplane mode before this counts as proven.
 
+- **A minified and compressed Android build (decision 107).** Every Android release build runs R8, and the
+  sideloaded APK (`preview`, `apk`) compresses its native libraries and its JavaScript bundle. Before the first
+  release built this way counts as proven: the device CI's Android job is green on the change and its APK report
+  shows the native libraries and the bundle compressed and no `org/bouncycastle/pqc/` entry; the release APK's
+  size is recorded in `docs/progress_tracker.md` beside the 147.2 MB of v0.0.4; and a phone with that APK shows
+  English after a first launch in airplane mode, completes a transfer both ways (the TCP socket and mDNS path,
+  which the emulator flows cannot reach), plays audio, shares, and imports a burrito from a file. A crash on any
+  of these that the unminified build does not show is a missing R8 keep rule, added through
+  `extraProguardRules` in `app.config.ts` with its reason.
+
 - **Transfers per platform pair (decided, issue #30).** PRD 14's measure is "transfers completed" only, the
   count PRD 9 already lists. The `transfersByPlatformPair` fold is removed, so no count by platform pair is kept
   on the phone or leaves in the diagnostics file; SH-1 proves iOS to Android and back from the

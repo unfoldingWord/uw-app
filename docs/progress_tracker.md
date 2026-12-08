@@ -12,6 +12,49 @@ the accessible name "title, detail", which is the only text iOS gives Maestro; A
 alone. The flow now matches `'App language.*'` and `'العربية.*'`. That this is the whole cause of the Arabic
 failure is an inference until the iOS job runs; the steps after the language choice have never run on iOS.
 
+Observed afterwards on this change's own iOS run (job 147209334504): the flow found "App language" and chose
+Arabic for the first time. It then failed both passes after the reload: once `"تبديل المظهر" is visible` was false
+after 90 s, once Maestro reported "App crashed or stopped while executing flow". What the app does on iOS after the
+right-to-left reload is not yet investigated. Android passed the whole flow.
+## 2026-12-08 Build settings for a smaller sideloaded APK (decision 107), config, prebuild and checks only
+
+Node v22.23.5. **No Gradle build and no EAS build ran here, and nothing ran on a phone or an emulator.** The size
+saving and R8's safety are unobserved until the device CI runs this change and a release is built. A local Gradle
+build was tried and stopped: installing the Android SDK needs its licences accepted, which is a person's step.
+Proposal `docs/proposals/2026-12-08-smaller-apk-build-settings.md`.
+
+- **Prebuild, observed.** `npx expo prebuild --platform android --no-install --clean` in a copy outside the
+  repository, twice. With `UW_ANDROID_SIDELOADED_APK=1`, `android/gradle.properties` holds
+  `android.enableMinifyInReleaseBuilds=true`, `android.enableShrinkResourcesInReleaseBuilds=false`,
+  `android.packagingOptions.excludes=/org/bouncycastle/pqc/**`, `expo.useLegacyPackaging=true` and
+  `android.enableBundleCompression=true`. Without the flag the last two are `false` and `diff` shows no other
+  line changed. `android/app/proguard-rules.pro` ends with the generated `-dontobfuscate`. With and without the
+  plugin, `expo config --type introspect` gives the same Info.plist, entitlements and Android manifest; the
+  plugin adds four `Podfile.properties.json` keys that equal the template's defaults.
+- **Check, red then green.** `build-settings` failed with 10 findings on a copy with resource shrinking on, the
+  exclusion and `-dontobfuscate` removed, legacy packaging on for every build, bundle compression off, the flag
+  taken out of the `preview` profile and out of `device.yml`; and with "is not true, so R8 does not remove" for
+  both builds when minify was off. It passes on the tree: "R8 on with -dontobfuscate, resource shrinking off,
+  /org/bouncycastle/pqc/** left out. With UW_ANDROID_SIDELOADED_APK=1 (eas.json preview, apk, and the device CI)
+  native libraries and the JavaScript bundle are compressed; without it they are not".
+- **Bouncy Castle, read not run.** `bcprov-jdk15to18-1.78.1.jar` (Maven Central mirror, sha1 `83bfa8229f7127d933161aefb281e54a9ffcf9f4`): the
+  only entries under `org/bouncycastle/pqc/` that are not classes are the three Picnic `lowmcL*.bin.properties`
+  tables, 1,221,059 bytes; only `LowmcConstantsL1`, `L3` and `L5` name them; 16 classes are reachable from
+  `PemReader` and `PemObject`, the two classes `react-native-tcp-socket` imports, none under `pqc`.
+- **Report script, on a stand-in.** `device/ci/apk-report.sh` ran with mawk against two hand-made zip files and a
+  stub `aapt2`: it printed each part's files, stored MB and unpacked MB, "Native libraries: compressed" and
+  "stored uncompressed", the bundle likewise, and 0 and 3 post-quantum entries. It has not read a real APK or a
+  real `aapt2 dump xmltree`.
+- **Verify:** `npm run verify` online, from a copy outside `/home/user/uw-app`: 988 tests in 103 files, knip,
+  `10 checks, 0 pending, none failed`, `sim: 89 scenarios, 89 passed, 0 failed`, trace 52 Must 0 unproven,
+  contract 22 fixtures and every live release ok but the known `en_obs-tf` gap, `bundle` Android and iOS pass
+  with 14 stand-in archives.
+- **Not verified:** that R8 completes on this app (missing-class errors, the 2 GB Gradle heap); the size of any
+  APK; that the exclusion pattern removes the tables and that R8 removes the Bouncy Castle classes; that the app
+  starts and runs minified, above all on the paths the emulator flows do not reach (transfer over TCP and mDNS,
+  audio, share, import from a file); install time and storage with compressed native libraries; cold start with
+  a compressed bundle; that EAS passes the new flag to prebuild as it does `UW_ANDROID_PACKAGE_INSTALLER`.
+
 ## 2026-12-07 A removal made while a request waits on placement stays removed (ON-5), sim only
 
 Node v22.23.5. Nothing ran on a phone, an emulator or EAS. Review found a regression from the entry below: a
