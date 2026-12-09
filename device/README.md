@@ -55,8 +55,13 @@ the top-level files in `flows/`, so the shared start never runs on its own.
 Each flow calls `takeScreenshot` at every screen. In CI the screenshots, the JUnit report, the Maestro debug
 output and the device log (`logcat.txt` on Android, `simulator.log` on iOS) land in
 `device-out/<platform>-<main|optional>/` and are uploaded as the `android-maestro` and `ios-maestro`
-artifacts. The Android job also uploads the APK as `android-apk` and writes the APK size and the merged
-manifest permissions (`aapt2 dump permissions`) to the job log and the job summary. Its last step diffs those
+artifacts. The Android job also uploads the APK as `android-apk` and writes the APK size, what the APK holds
+and the merged manifest permissions (`aapt2 dump permissions`) to the job log and the job summary
+(`device/ci/apk-report.sh`): the stored and unpacked size of each `lib/<abi>`, `classes*.dex`, the JavaScript
+bundle, the other assets, `res`, `resources.arsc`, `META-INF` and the Java resources, whether the native
+libraries and the bundle are compressed, and how many Bouncy Castle post-quantum entries remain. The job sets
+`UW_ANDROID_SIDELOADED_APK=1`, so the flows drive the build a leader sideloads: R8 on, native libraries and the
+bundle compressed (decision 107). Its last step diffs those
 permissions against `scripts/checks/android-permissions.ts` with `scripts/apk-permissions.ts` and fails the job
 on any permission that is neither admitted nor the app's own receiver permission, so a permission a Maven
 dependency merges is caught (issue #26). Run it locally on a dump with
@@ -82,7 +87,7 @@ Android, with the Android SDK and a running emulator (API 30 or later):
 
 ```
 npm ci
-npx expo prebuild --platform android --no-install --clean
+UW_ANDROID_SIDELOADED_APK=1 npx expo prebuild --platform android --no-install --clean
 (cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64)
 adb install -r android/app/build/outputs/apk/release/app-release.apk
 maestro test -e APP_ID=org.unfoldingword.app --exclude-tags optional device/flows

@@ -6,6 +6,7 @@ import {
   libraryPermissionFindings,
   type LibraryPermission,
 } from './android-permissions.ts';
+import { easProfilesOf, resolveProfile } from './eas-profiles.ts';
 
 export { installerPermission };
 
@@ -270,30 +271,14 @@ export function radioFindings(config: NativeConfig, installerBuild: boolean): st
   return findings;
 }
 
-type EasProfile = { extends?: string; distribution?: string; env?: Record<string, string> };
-
-function profileEnv(
-  profiles: Readonly<Record<string, EasProfile>>,
-  name: string,
-  seen: string[] = [],
-): Record<string, string> {
-  const profile = profiles[name];
-  if (profile === undefined || seen.includes(name)) {
-    return {};
-  }
-  const inherited =
-    profile.extends === undefined ? {} : profileEnv(profiles, profile.extends, [...seen, name]);
-  return { ...inherited, ...profile.env };
-}
-
 export function easFindings(eas: unknown): string[] {
-  const profiles = record(record(eas).build) as Record<string, EasProfile>;
+  const profiles = easProfilesOf(eas);
   const findings: string[] = [];
-  if (profileEnv(profiles, installerProfile)[installerFlag] !== '1') {
+  if (resolveProfile(profiles, installerProfile).env[installerFlag] !== '1') {
     findings.push(`eas.json profile ${installerProfile} does not set ${installerFlag}=1 (SH-2)`);
   }
   for (const [name, profile] of Object.entries(profiles)) {
-    if (profile.distribution === 'store' && profileEnv(profiles, name)[installerFlag] !== undefined) {
+    if (profile.distribution === 'store' && resolveProfile(profiles, name).env[installerFlag] !== undefined) {
       findings.push(
         `eas.json store profile ${name} sets ${installerFlag}; the Play build never declares ${installerPermission}`,
       );

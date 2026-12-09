@@ -122,6 +122,14 @@ Profiles live in `eas.json`:
 | `preview` | Signed release APK, internal distribution | The GitHub release for sideloading (PRD section 9) and testers |
 | `production` | Android app bundle and iOS store build, build numbers kept by EAS | Google Play and the App Store |
 
+Every Android release build is set to run R8, which removes Java and Kotlin code nothing
+reaches. The release APK profiles (`preview`, and `apk`, which can also install a
+received app) set `UW_ANDROID_SIDELOADED_APK=1`, and `app.config.ts` then compresses
+the native libraries and the JavaScript bundle inside the APK, because a
+sideloaded APK is its own download. `production` leaves them uncompressed, as
+Google Play compresses its own delivery (PRD decision 107). The `build-settings`
+check in `npm run checks` holds this.
+
 Pushing a tag `v*` runs `.github/workflows/release.yml`: `npm run verify`, an
 EAS `preview` build for Android, and the APK attached to the GitHub release for
 that tag (created as a draft if it does not exist). It needs one repository

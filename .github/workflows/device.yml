@@ -26,6 +26,7 @@ jobs:
     timeout-minutes: 75
     env:
       APK_PATH: ${{ github.workspace }}/android/app/build/outputs/apk/release/app-release.apk
+      UW_ANDROID_SIDELOADED_APK: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -77,10 +78,10 @@ jobs:
           script: echo "Created the emulator snapshot for the cache."
       - name: Prebuild the native Android project
         run: npx expo prebuild --platform android --no-install --clean
-      - name: Build the release APK
+      - name: Build the release APK with R8 and the compression a sideloaded APK gets
         working-directory: android
         run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
-      - name: Report APK size and merged manifest permissions
+      - name: Report APK size, what it holds and merged manifest permissions
         run: bash device/ci/apk-report.sh
       - uses: actions/upload-artifact@v4
         with:

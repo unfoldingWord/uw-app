@@ -9,15 +9,15 @@ tags:
     text: 'Settings'
     retryTapIfNoChange: true
 - extendedWaitUntil:
-    visible: 'App language'
+    visible: 'App language.*'
     timeout: 15000
-- tapOn: 'App language'
+- tapOn: 'App language.*'
 - scrollUntilVisible:
-    element: 'العربية'
+    element: 'العربية.*'
     direction: DOWN
     timeout: 10000
 - takeScreenshot: rtl-1-app-languages
-- tapOn: 'العربية'
+- tapOn: 'العربية.*'
 - extendedWaitUntil:
     visible: 'تبديل المظهر'
     timeout: 90000
