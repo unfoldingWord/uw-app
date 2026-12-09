@@ -3,6 +3,19 @@
 What actually ran, append-only, newest first. Each entry says what was run, what was observed, and what was
 not verified.
 
+## 2026-12-08 The Arabic flow names Settings rows the way iOS reads them, not yet run
+
+Nothing ran. On every iOS run since the flow was added, `device/flows/rtl.yaml` failed both passes at
+`"App language" is visible`, while it passes on Android. Observed on PR #119's iOS run (job 147179672734): a flow
+looking for `'Licence and attribution'` failed with that row on screen. `src/shared/ui/ListRow.tsx` gives a row
+the accessible name "title, detail", which is the only text iOS gives Maestro; Android also exposes the title
+alone. The flow now matches `'App language.*'` and `'العربية.*'`. That this is the whole cause of the Arabic
+failure is an inference until the iOS job runs; the steps after the language choice have never run on iOS.
+
+Observed afterwards on this change's own iOS run (job 147209334504): the flow found "App language" and chose
+Arabic for the first time. It then failed both passes after the reload: once `"تبديل المظهر" is visible` was false
+after 90 s, once Maestro reported "App crashed or stopped while executing flow". What the app does on iOS after the
+right-to-left reload is not yet investigated. Android passed the whole flow.
 ## 2026-12-08 Build settings for a smaller sideloaded APK (decision 107), config, prebuild and checks only
 
 Node v22.23.5. **No Gradle build and no EAS build ran here, and nothing ran on a phone or an emulator.** The size
