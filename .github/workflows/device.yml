@@ -38,7 +38,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: content/bundled
-          key: bundled-${{ hashFiles('content/bundled.lock.json') }}
+          key: bundled-${{ hashFiles('content/bundled.lock.json', 'scripts/bundled/carry.ts', 'scripts/bundled/pictures.ts', 'sim/pictures.ts') }}
       - name: Fetch and verify the content the app carries
         run: npm run bundled:fetch
       - uses: actions/setup-java@v4
@@ -158,7 +158,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: content/bundled
-          key: bundled-${{ hashFiles('content/bundled.lock.json') }}
+          key: bundled-${{ hashFiles('content/bundled.lock.json', 'scripts/bundled/carry.ts', 'scripts/bundled/pictures.ts', 'sim/pictures.ts') }}
       - name: Fetch and verify the content the app carries
         run: npm run bundled:fetch
       - uses: actions/setup-java@v4

@@ -1,20 +1,18 @@
-import type { BundledArchive } from '@lib/ports';
-import enObsArchive from '@content/bundled/en_obs.zip';
-import enObsSnArchive from '@content/bundled/en_obs_sn.zip';
-import enObsSqArchive from '@content/bundled/en_obs_sq.zip';
-import enObsTnArchive from '@content/bundled/en_obs_tn.zip';
-import enObsTqArchive from '@content/bundled/en_obs_tq.zip';
-import enObsTwlArchive from '@content/bundled/en_obs_twl.zip';
-import enTaArchive from '@content/bundled/en_ta.zip';
-import enTnArchive from '@content/bundled/en_tn.zip';
-import enTqArchive from '@content/bundled/en_tq.zip';
-import enTwArchive from '@content/bundled/en_tw.zip';
-import enTwlArchive from '@content/bundled/en_twl.zip';
-import enUltArchive from '@content/bundled/en_ult.zip';
-import enUstArchive from '@content/bundled/en_ust.zip';
-import obsImagesArchive from '@content/bundled/obs_images.zip';
-
-export type CarriedArchive = BundledArchive & { readonly asset: number };
+import enObsArchive from '@content/bundled/en_obs.br';
+import enObsSnArchive from '@content/bundled/en_obs_sn.br';
+import enObsSqArchive from '@content/bundled/en_obs_sq.br';
+import enObsTnArchive from '@content/bundled/en_obs_tn.br';
+import enObsTqArchive from '@content/bundled/en_obs_tq.br';
+import enObsTwlArchive from '@content/bundled/en_obs_twl.br';
+import enTaArchive from '@content/bundled/en_ta.br';
+import enTnArchive from '@content/bundled/en_tn.br';
+import enTqArchive from '@content/bundled/en_tq.br';
+import enTwArchive from '@content/bundled/en_tw.br';
+import enTwlArchive from '@content/bundled/en_twl.br';
+import enUltArchive from '@content/bundled/en_ult.br';
+import enUstArchive from '@content/bundled/en_ust.br';
+import obsImagesArchive from '@content/bundled/obs_images.br';
+import type { CarriedArchive } from './carried';
 
 export const carriedArchives: readonly CarriedArchive[] = [
   {
@@ -29,7 +27,7 @@ export const carriedArchives: readonly CarriedArchive[] = [
     title: 'unfoldingWord® Open Bible Stories',
     subject: 'Open Bible Stories',
     published: '2023-03-03T22:23:30Z',
-    bytes: 92266,
+    bytes: 224461,
     asset: enObsArchive,
   },
   {
@@ -44,7 +42,7 @@ export const carriedArchives: readonly CarriedArchive[] = [
     title: 'unfoldingWord® Open Bible Stories Study Notes',
     subject: 'TSV OBS Study Notes',
     published: '2021-12-14T17:42:30Z',
-    bytes: 47835,
+    bytes: 125410,
     asset: enObsSnArchive,
   },
   {
@@ -59,7 +57,7 @@ export const carriedArchives: readonly CarriedArchive[] = [
     title: 'unfoldingWord® Open Bible Stories Study Questions',
     subject: 'TSV OBS Study Questions',
     published: '2021-12-14T22:39:13Z',
-    bytes: 71426,
+    bytes: 224562,
     asset: enObsSqArchive,
   },
   {
@@ -74,7 +72,7 @@ export const carriedArchives: readonly CarriedArchive[] = [
     title: 'unfoldingWord® Open Bible Stories Translation Notes',
     subject: 'TSV OBS Translation Notes',
     published: '2025-12-16T15:22:02Z',
-    bytes: 125835,
+    bytes: 439324,
     asset: enObsTnArchive,
   },
   {
@@ -89,7 +87,7 @@ export const carriedArchives: readonly CarriedArchive[] = [
     title: 'unfoldingWord® Open Bible Stories Translation Questions',
     subject: 'TSV OBS Translation Questions',
     published: '2025-12-16T15:23:25Z',
-    bytes: 33337,
+    bytes: 91402,
     asset: enObsTqArchive,
   },
   {
@@ -104,7 +102,7 @@ export const carriedArchives: readonly CarriedArchive[] = [
     title: 'unfoldingWord® OBS Translation Words Links',
     subject: 'TSV OBS Translation Words Links',
     published: '2023-08-25T21:40:42Z',
-    bytes: 1085585,
+    bytes: 2905022,
     asset: enObsTwlArchive,
   },
   {
@@ -119,7 +117,7 @@ export const carriedArchives: readonly CarriedArchive[] = [
     title: 'unfoldingWord® Translation Academy',
     subject: 'Translation Academy',
     published: '2026-11-18T00:01:12Z',
-    bytes: 637963,
+    bytes: 1360972,
     asset: enTaArchive,
   },
   {
@@ -134,7 +132,7 @@ export const carriedArchives: readonly CarriedArchive[] = [
     title: 'unfoldingWord® Translation Notes',
     subject: 'TSV Translation Notes',
     published: '2026-11-18T00:01:08Z',
-    bytes: 8766143,
+    bytes: 36259272,
     asset: enTnArchive,
   },
   {
@@ -149,7 +147,7 @@ export const carriedArchives: readonly CarriedArchive[] = [
     title: 'unfoldingWord® Translation Questions',
     subject: 'TSV Translation Questions',
     published: '2026-11-18T00:01:10Z',
-    bytes: 717923,
+    bytes: 2149204,
     asset: enTqArchive,
   },
   {
@@ -164,7 +162,7 @@ export const carriedArchives: readonly CarriedArchive[] = [
     title: 'unfoldingWord® Translation Words',
     subject: 'Translation Words',
     published: '2026-11-18T00:01:12Z',
-    bytes: 2439664,
+    bytes: 8536186,
     asset: enTwArchive,
   },
   {
@@ -179,7 +177,7 @@ export const carriedArchives: readonly CarriedArchive[] = [
     title: 'unfoldingWord® Translation Words Links',
     subject: 'TSV Translation Words Links',
     published: '2026-11-18T09:20:56Z',
-    bytes: 2440105,
+    bytes: 8536459,
     asset: enTwlArchive,
   },
   {
@@ -194,7 +192,7 @@ export const carriedArchives: readonly CarriedArchive[] = [
     title: 'unfoldingWord® Literal Text',
     subject: 'Aligned Bible',
     published: '2026-11-18T00:00:59Z',
-    bytes: 8876211,
+    bytes: 85440470,
     asset: enUltArchive,
   },
   {
@@ -209,7 +207,7 @@ export const carriedArchives: readonly CarriedArchive[] = [
     title: 'unfoldingWord® Simplified Text',
     subject: 'Aligned Bible',
     published: '2026-11-18T00:01:05Z',
-    bytes: 10405203,
+    bytes: 99237677,
     asset: enUstArchive,
   },
   {
@@ -224,7 +222,7 @@ export const carriedArchives: readonly CarriedArchive[] = [
     title: 'unfoldingWord® Open Bible Stories',
     subject: 'Open Bible Stories',
     published: '2023-03-03T22:23:30Z',
-    bytes: 37838612,
+    bytes: 15724356,
     asset: obsImagesArchive,
   },
 ];

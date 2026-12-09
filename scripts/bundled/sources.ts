@@ -10,12 +10,22 @@ const storyFile = /(?:^|\/)content\/\d{1,2}\.md$/;
 
 const parallelReads = 8;
 
+function causeOf(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const cause: unknown = error instanceof Error ? error.cause : undefined;
+  return cause instanceof Error ? `${message} (${cause.message})` : message;
+}
+
 export function allowlisted(read: ReadUrl): ReadUrl {
   return async (url) => {
     if (!isAllowedUrl(url)) {
       throw new Error(`${url} is not on a Door43 host the app allows`);
     }
-    return read(url);
+    try {
+      return await read(url);
+    } catch (error) {
+      throw new Error(`${url} did not download: ${causeOf(error)}`, { cause: error });
+    }
   };
 }
 

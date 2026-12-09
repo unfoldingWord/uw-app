@@ -95,8 +95,9 @@ owns, permissions, provenance, routes, strings, tokens), and `npm run icons` red
 
 ## Run on a device
 
-Node 22 and npm; `npm ci` first, then `npm run bundled:fetch`, which downloads and
-verifies the English content the app carries (about 74 MB, ADR 0015); Metro cannot
+Node 22 and npm; `npm ci` first, then `npm run bundled:fetch`, which downloads,
+verifies and compresses the English content the app carries (ADR 0015; it prints
+the size of each file, and takes a minute or two the first time); Metro cannot
 bundle the app without it. The app runs as a development build, not in Expo Go.
 
 - Android: Android Studio with an emulator, or a phone with USB debugging,

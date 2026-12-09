@@ -24,7 +24,13 @@ recorded run on a phone; **blocked** names the missing input and its owner.
 
 - **English carried in the app (ON-5, ADR 0015).** Every native build runs `npm run bundled:fetch`, which needs
   git.door43.org and cdn.door43.org from the build machine (EAS, GitHub Actions) and fails the build when the
-  lock does not verify. Before a release, refresh the lock if the weekly `bundled` job reports newer English
+  lock does not verify. It carries each archive as a Brotli file the phone decompresses (decision 108): the
+  Kotlin and Swift that do so were first compiled by the device CI, and its `english-ready-offline` flow must
+  show the Licence page naming the app, not the catalog, as the source on both platforms before this counts.
+  The story pictures are carried as WebP (decision 109): the same flow's last screenshot must show story 1
+  with its picture on both platforms, and someone should look at a few pictures on a phone beside the JPEG
+  originals before a release, since quality 50 softens fine line work (lowest PSNR against the JPEG 28 dB, mean
+  32 dB). Before a release, refresh the lock if the weekly `bundled` job reports newer English
   releases (`npm run bundled:lock`, then a pull request), and check a release APK's `native-code` line shows only
   `arm64-v8a` and `armeabi-v7a` (decision 106). A phone must show English and the stories with pictures after a
   first launch in airplane mode before this counts as proven.

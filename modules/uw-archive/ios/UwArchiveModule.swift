@@ -43,6 +43,100 @@ private func unsafe(_ name: String) -> Bool {
 
 private let chunkSize = 256 * 1024
 
+private func decode(
+  _ algorithm: compression_algorithm, from handle: FileHandle, count: UInt64,
+  emit: (Data) throws -> Void
+) throws {
+  let stream = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
+  defer { stream.deallocate() }
+  guard compression_stream_init(stream, COMPRESSION_STREAM_DECODE, algorithm) == COMPRESSION_STATUS_OK
+  else {
+    throw ArchiveUnreadable()
+  }
+  defer { compression_stream_destroy(stream) }
+  let input = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
+  defer { input.deallocate() }
+  let output = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
+  defer { output.deallocate() }
+  var remaining = count
+  stream.pointee.src_ptr = UnsafePointer(input)
+  stream.pointee.src_size = 0
+  while true {
+    if stream.pointee.src_size == 0 && remaining > 0 {
+      guard let chunk = try handle.read(upToCount: Int(min(remaining, UInt64(chunkSize)))),
+        !chunk.isEmpty
+      else {
+        throw ArchiveUnreadable()
+      }
+      chunk.copyBytes(to: input, count: chunk.count)
+      remaining -= UInt64(chunk.count)
+      stream.pointee.src_ptr = UnsafePointer(input)
+      stream.pointee.src_size = chunk.count
+    }
+    let flags = remaining == 0 ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0
+    let pending = stream.pointee.src_size
+    stream.pointee.dst_ptr = output
+    stream.pointee.dst_size = chunkSize
+    let status = compression_stream_process(stream, flags)
+    let produced = chunkSize - stream.pointee.dst_size
+    if produced > 0 {
+      try emit(Data(bytes: output, count: produced))
+    }
+    if status == COMPRESSION_STATUS_END {
+      return
+    }
+    guard status == COMPRESSION_STATUS_OK else {
+      throw ArchiveUnreadable()
+    }
+    if produced == 0 && stream.pointee.src_size == pending {
+      throw ArchiveUnreadable()
+    }
+  }
+}
+
+private func decompress(from source: URL, to target: URL, maxBytes: UInt64) throws -> [String: Any] {
+  guard let input = try? FileHandle(forReadingFrom: source) else {
+    return refused("archive-unreadable", "")
+  }
+  defer { try? input.close() }
+  let count = try input.seekToEnd()
+  try input.seek(toOffset: 0)
+  guard count > 0 else {
+    return refused("archive-unreadable", "")
+  }
+  try FileManager.default.createDirectory(
+    at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+  guard FileManager.default.createFile(atPath: target.path, contents: nil) else {
+    throw CocoaError(.fileWriteUnknown)
+  }
+  let output = try FileHandle(forWritingTo: target)
+  var total: UInt64 = 0
+  do {
+    defer { try? output.close() }
+    try decode(COMPRESSION_BROTLI, from: input, count: count) { data in
+      total += UInt64(data.count)
+      if total > maxBytes {
+        throw ArchiveTooLarge()
+      }
+      try output.write(contentsOf: data)
+    }
+  } catch is ArchiveTooLarge {
+    try? FileManager.default.removeItem(at: target)
+    return refused("archive-too-large", "")
+  } catch is ArchiveUnreadable {
+    try? FileManager.default.removeItem(at: target)
+    return refused("archive-unreadable", "")
+  } catch {
+    try? FileManager.default.removeItem(at: target)
+    throw error
+  }
+  guard total > 0 else {
+    try? FileManager.default.removeItem(at: target)
+    return refused("archive-unreadable", "")
+  }
+  return ["ok": true, "bytes": Double(total)]
+}
+
 private final class Extraction {
   let archive: URL
   let root: URL
@@ -203,61 +297,12 @@ private final class Extraction {
         try emit(chunk)
       }
     } else {
-      try inflate(from: handle, count: entry.compressed, emit: emit)
+      try decode(COMPRESSION_ZLIB, from: handle, count: entry.compressed, emit: emit)
     }
     guard written == entry.size else {
       throw ArchiveUnreadable()
     }
     return written
-  }
-
-  func inflate(from handle: FileHandle, count: UInt64, emit: (Data) throws -> Void) throws {
-    let stream = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
-    defer { stream.deallocate() }
-    guard compression_stream_init(stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB)
-      == COMPRESSION_STATUS_OK
-    else {
-      throw ArchiveUnreadable()
-    }
-    defer { compression_stream_destroy(stream) }
-    let input = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
-    defer { input.deallocate() }
-    let output = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
-    defer { output.deallocate() }
-    var remaining = count
-    stream.pointee.src_ptr = UnsafePointer(input)
-    stream.pointee.src_size = 0
-    while true {
-      if stream.pointee.src_size == 0 && remaining > 0 {
-        guard let chunk = try handle.read(upToCount: Int(min(remaining, UInt64(chunkSize)))),
-          !chunk.isEmpty
-        else {
-          throw ArchiveUnreadable()
-        }
-        chunk.copyBytes(to: input, count: chunk.count)
-        remaining -= UInt64(chunk.count)
-        stream.pointee.src_ptr = UnsafePointer(input)
-        stream.pointee.src_size = chunk.count
-      }
-      let flags = remaining == 0 ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0
-      let pending = stream.pointee.src_size
-      stream.pointee.dst_ptr = output
-      stream.pointee.dst_size = chunkSize
-      let status = compression_stream_process(stream, flags)
-      let produced = chunkSize - stream.pointee.dst_size
-      if produced > 0 {
-        try emit(Data(bytes: output, count: produced))
-      }
-      if status == COMPRESSION_STATUS_END {
-        return
-      }
-      guard status == COMPRESSION_STATUS_OK else {
-        throw ArchiveUnreadable()
-      }
-      if produced == 0 && stream.pointee.src_size == pending {
-        throw ArchiveUnreadable()
-      }
-    }
   }
 }
 
@@ -271,6 +316,11 @@ public final class UwArchiveModule: Module {
         archive: fileUrl(archive), into: fileUrl(into), maxEntries: maxEntries,
         maxBytes: UInt64(maxBytes)
       ).run()
+    }
+
+    AsyncFunction("decompress") {
+      (from: String, to: String, maxBytes: Double) -> [String: Any] in
+      try decompress(from: fileUrl(from), to: fileUrl(to), maxBytes: UInt64(maxBytes))
     }
   }
 }

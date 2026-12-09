@@ -1,12 +1,11 @@
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
 import type { Extracted, ExtractRefusal, FileEntry, Files } from '@lib/ports';
 import type { ArchiveModule, NativeExtracted } from '@modules/uw-archive';
-import { isPortError, messageOf, portError } from './errors';
+import { ioFailure, portError } from './errors';
 
 export type DeviceRoot = { directory: Directory; uriOf(path: string): string };
 
 const deviceDirectoryName = 'device';
-const noSpace = /no space|enospc|disk full|not enough space|out of space/i;
 
 function normalize(path: string): string {
   const parts = path.split('/').filter((part) => part !== '');
@@ -37,14 +36,6 @@ export function createDeviceRoot(): DeviceRoot {
   };
 }
 
-function ioError(error: unknown, detail: string): Error {
-  if (isPortError(error)) {
-    return error;
-  }
-  const message = messageOf(error);
-  return portError(noSpace.test(message) ? 'files.no-space' : 'files.io', `${detail}: ${message}`);
-}
-
 const busyBudgetMs = 24;
 
 let busySince = Date.now();
@@ -62,7 +53,7 @@ async function guarded<T>(detail: string, work: () => T | Promise<T>): Promise<T
   try {
     return await work();
   } catch (error) {
-    throw ioError(error, detail);
+    throw ioFailure(error, detail);
   }
 }
 
@@ -76,14 +67,25 @@ function handedCopyRoots(): readonly string[] {
   return [Paths.cache.uri, new Directory(Paths.document, 'Inbox').uri];
 }
 
+function isHandedCopy(source: File): boolean {
+  return handedCopyRoots().some((prefix) => source.uri.startsWith(prefix));
+}
+
 function discardHandedCopy(source: File): void {
-  if (!handedCopyRoots().some((prefix) => source.uri.startsWith(prefix))) {
-    return;
-  }
   try {
     source.delete();
   } catch {
     return;
+  }
+}
+
+async function takeHandedCopy(source: File, target: File): Promise<void> {
+  const handed = new File(source.uri);
+  try {
+    await handed.move(target);
+  } catch {
+    await source.copy(target);
+    discardHandedCopy(source);
   }
 }
 
@@ -271,8 +273,11 @@ export function createPlatformFiles(root: DeviceRoot, archive: () => ArchiveModu
         if (isFile(target)) {
           fileAt(target).delete();
         }
-        await source.copy(fileAt(target));
-        discardHandedCopy(source);
+        if (isHandedCopy(source)) {
+          await takeHandedCopy(source, fileAt(target));
+        } else {
+          await source.copy(fileAt(target));
+        }
         return fileAt(target).size;
       }),
     freeSpace: async () => Paths.availableDiskSpace,

@@ -1,45 +1,60 @@
 import { Asset } from 'expo-asset';
-import type { Bundled, BundledArchive } from '@lib/ports';
-import { carriedArchives, type CarriedArchive } from './bundled-archives';
-import { messageOf, portError } from './errors';
+import { Directory, File, Paths } from 'expo-file-system';
+import type { Bundled } from '@lib/ports';
+import type { ArchiveModule } from '@modules/uw-archive';
+import { carriedArchives } from './bundled-archives';
+import { createCarriedBundled, type CarriedArchive, type CarriedDevice } from './carried';
 
-function archiveOf(carried: CarriedArchive): BundledArchive {
+const decodedDirectoryName = 'uw-carried';
+
+function quietly(work: () => void): void {
+  try {
+    work();
+  } catch {
+    return;
+  }
+}
+
+function createCarriedDevice(archive: () => ArchiveModule): CarriedDevice {
+  const decodedDirectory = new Directory(Paths.cache, decodedDirectoryName);
+  quietly(() => {
+    if (decodedDirectory.exists) {
+      decodedDirectory.delete();
+    }
+  });
   return {
-    file: carried.file,
-    pack: carried.pack,
-    row: carried.row,
-    publisher: carried.publisher,
-    resource: carried.resource,
-    language: carried.language,
-    tag: carried.tag,
-    commit: carried.commit,
-    title: carried.title,
-    subject: carried.subject,
-    published: carried.published,
-    bytes: carried.bytes,
+    async locate(module, again) {
+      const asset = Asset.fromModule(module);
+      if (again) {
+        asset.downloaded = false;
+        asset.localUri = null;
+      }
+      await asset.downloadAsync();
+      return asset.localUri ?? undefined;
+    },
+    exists: (uri) => new File(uri).exists,
+    discard: (uri) => {
+      if (!uri.startsWith(Paths.cache.uri)) {
+        return;
+      }
+      quietly(() => {
+        const file = new File(uri);
+        if (file.exists) {
+          file.delete();
+        }
+      });
+    },
+    decodedUri: (file) => {
+      decodedDirectory.create({ intermediates: true, idempotent: true });
+      return new File(decodedDirectory, file).uri;
+    },
+    decompress: (from, to, maxBytes) => archive().decompress(from, to, maxBytes),
   };
 }
 
-export function createPlatformBundled(carried: readonly CarriedArchive[] = carriedArchives): Bundled {
-  const archives = carried.map(archiveOf);
-  return {
-    archives: () => archives,
-    async open(file) {
-      const found = carried.find((item) => item.file === file);
-      if (found === undefined) {
-        throw portError('files.not-found', `the app carries no ${file}`);
-      }
-      let uri: string | null;
-      try {
-        const asset = await Asset.fromModule(found.asset).downloadAsync();
-        uri = asset.localUri;
-      } catch (error) {
-        throw portError('files.not-found', `${file} did not open: ${messageOf(error)}`);
-      }
-      if (uri === null || uri === '') {
-        throw portError('files.not-found', `${file} has no file on the device`);
-      }
-      return uri;
-    },
-  };
+export function createPlatformBundled(
+  archive: () => ArchiveModule,
+  carried: readonly CarriedArchive[] = carriedArchives,
+): Bundled {
+  return createCarriedBundled(carried, createCarriedDevice(archive));
 }

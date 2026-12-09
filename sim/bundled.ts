@@ -1,4 +1,4 @@
-import { writeArchive } from '@lib/burrito/archive';
+import { readArchive, writeArchive } from '@lib/burrito/archive';
 import type { CatalogRelease } from '@lib/catalog/types';
 import { imagePackId, languagePackId, type PackId } from '@lib/domain/pack';
 import { picturesFollow } from '@lib/packs/types';
@@ -6,6 +6,7 @@ import { fromCatalog, type CatalogChoice } from '@lib/packs/source';
 import type { BundledArchive, Files } from '@lib/ports';
 import type { BundledContent } from './adapters/bundled';
 import type { SimDevice } from './device';
+import { fixtureReencoding, reencodedPictures, type Reencoding } from './pictures';
 import { createWorld, type World } from './world';
 
 const bundledArchiveMtime = new Date(2026, 0, 1, 0, 0, 0);
@@ -134,6 +135,37 @@ export async function buildBundle(
   return { archives, bytes, urls };
 }
 
+async function reencodedImageArchive(archive: Uint8Array, reencoding: Reencoding): Promise<Uint8Array> {
+  const read = readArchive(archive);
+  if (!read.ok) {
+    throw new BundleUnavailable(`the Image Pack archive is unreadable: ${read.rule}`);
+  }
+  return writeArchive(await reencodedPictures(read.files, reencoding), {
+    root: imagesRoot,
+    mtime: bundledArchiveMtime,
+  });
+}
+
+async function withReencodedPictures(bundle: BuiltBundle, reencoding: Reencoding): Promise<BuiltBundle> {
+  const built = bundle.bytes.get(bundledImagesFile);
+  if (built === undefined) {
+    return bundle;
+  }
+  const carried = await reencodedImageArchive(built, reencoding);
+  return {
+    archives: bundle.archives.map((archive) =>
+      archive.file === bundledImagesFile ? { ...archive, bytes: carried.byteLength } : archive,
+    ),
+    bytes: new Map(
+      [...bundle.bytes.entries()].map(([file, bytes]) => [
+        file,
+        file === bundledImagesFile ? carried : bytes,
+      ]),
+    ),
+    urls: bundle.urls,
+  };
+}
+
 const fixtureBundles = new Map<string, Promise<BuiltBundle>>();
 
 export function fixtureBundle(language: string): Promise<BuiltBundle> {
@@ -141,7 +173,9 @@ export function fixtureBundle(language: string): Promise<BuiltBundle> {
   if (known !== undefined) {
     return known;
   }
-  const building = buildBundle(createWorld(), language);
+  const building = buildBundle(createWorld(), language).then((bundle) =>
+    withReencodedPictures(bundle, fixtureReencoding),
+  );
   fixtureBundles.set(language, building);
   return building;
 }

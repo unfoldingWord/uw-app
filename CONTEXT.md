@@ -47,7 +47,7 @@ Where a pack's burritos come from: the Catalog, the app itself (**Bundled**), a 
 _Avoid_: origin, provider
 
 **Bundled**:
-The source of the burritos the app carries inside its own binary: the English default Language Pack and the Image Pack, pinned release by release in `content/bundled.lock.json` and installed on first launch with no download and no prompt (**placing**). A carried pack the leader removed is never placed again (ADR 0015). The word names this source only; a burrito is never called a bundle.
+The source of the burritos the app carries inside its own binary: the English default Language Pack and the Image Pack, pinned release by release in `content/bundled.lock.json` and installed on first launch with no download and no prompt (**placing**). A carried pack the leader removed is never placed again (ADR 0015). What a build **carries** is a derived form of those burritos, never other content: each as one compressed file the phone decompresses before it installs, and the Image Pack's pictures **re-encoded** (the same pictures in a smaller format, which the burrito says of itself). The word names this source only; a burrito is never called a bundle.
 _Avoid_: preloaded, built-in content, seed data
 
 **Provenance**:

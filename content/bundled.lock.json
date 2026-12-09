@@ -1,8 +1,8 @@
 {
   "format": "uw-bundled-lock",
-  "version": 3,
+  "version": 5,
   "language": "en",
-  "resolved": "2026-12-06",
+  "resolved": "2026-12-08",
   "archives": [
     {
       "file": "en_obs.zip",
@@ -16,7 +16,7 @@
       "title": "unfoldingWord® Open Bible Stories",
       "subject": "Open Bible Stories",
       "published": "2023-03-03T22:23:30Z",
-      "bytes": 92266,
+      "bytes": 224461,
       "url": "https://git.door43.org/unfoldingWord/en_obs/sb/v9.zip",
       "content": {
         "primary": {
@@ -51,7 +51,7 @@
       "title": "unfoldingWord® Open Bible Stories Study Notes",
       "subject": "TSV OBS Study Notes",
       "published": "2021-12-14T17:42:30Z",
-      "bytes": 47835,
+      "bytes": 125410,
       "url": "https://git.door43.org/unfoldingWord/en_obs-sn/sb/v5.zip",
       "content": {
         "primary": {
@@ -87,7 +87,7 @@
       "title": "unfoldingWord® Open Bible Stories Study Questions",
       "subject": "TSV OBS Study Questions",
       "published": "2021-12-14T22:39:13Z",
-      "bytes": 71426,
+      "bytes": 224562,
       "url": "https://git.door43.org/unfoldingWord/en_obs-sq/sb/v4.zip",
       "content": {
         "primary": {
@@ -123,7 +123,7 @@
       "title": "unfoldingWord® Open Bible Stories Translation Notes",
       "subject": "TSV OBS Translation Notes",
       "published": "2025-12-16T15:22:02Z",
-      "bytes": 125835,
+      "bytes": 439324,
       "url": "https://git.door43.org/unfoldingWord/en_obs-tn/sb/v13.zip",
       "content": {
         "primary": {
@@ -159,7 +159,7 @@
       "title": "unfoldingWord® Open Bible Stories Translation Questions",
       "subject": "TSV OBS Translation Questions",
       "published": "2025-12-16T15:23:25Z",
-      "bytes": 33337,
+      "bytes": 91402,
       "url": "https://git.door43.org/unfoldingWord/en_obs-tq/sb/v10.zip",
       "content": {
         "primary": {
@@ -195,7 +195,7 @@
       "title": "unfoldingWord® OBS Translation Words Links",
       "subject": "TSV OBS Translation Words Links",
       "published": "2023-08-25T21:40:42Z",
-      "bytes": 1085585,
+      "bytes": 2905022,
       "url": "https://git.door43.org/unfoldingWord/en_obs-twl/sb/v3.zip",
       "content": {
         "primary": {
@@ -236,7 +236,7 @@
       "title": "unfoldingWord® Translation Academy",
       "subject": "Translation Academy",
       "published": "2026-11-18T00:01:12Z",
-      "bytes": 637963,
+      "bytes": 1360972,
       "url": "https://git.door43.org/unfoldingWord/en_ta/sb/v92.zip",
       "content": {
         "primary": {
@@ -271,7 +271,7 @@
       "title": "unfoldingWord® Translation Notes",
       "subject": "TSV Translation Notes",
       "published": "2026-11-18T00:01:08Z",
-      "bytes": 8766143,
+      "bytes": 36259272,
       "url": "https://git.door43.org/unfoldingWord/en_tn/sb/v92.zip",
       "content": {
         "primary": {
@@ -307,7 +307,7 @@
       "title": "unfoldingWord® Translation Questions",
       "subject": "TSV Translation Questions",
       "published": "2026-11-18T00:01:10Z",
-      "bytes": 717923,
+      "bytes": 2149204,
       "url": "https://git.door43.org/unfoldingWord/en_tq/sb/v92.zip",
       "content": {
         "primary": {
@@ -343,7 +343,7 @@
       "title": "unfoldingWord® Translation Words",
       "subject": "Translation Words",
       "published": "2026-11-18T00:01:12Z",
-      "bytes": 2439664,
+      "bytes": 8536186,
       "url": "https://git.door43.org/unfoldingWord/en_tw/sb/v92.zip",
       "content": {
         "primary": {
@@ -384,7 +384,7 @@
       "title": "unfoldingWord® Translation Words Links",
       "subject": "TSV Translation Words Links",
       "published": "2026-11-18T09:20:56Z",
-      "bytes": 2440105,
+      "bytes": 8536459,
       "url": "https://git.door43.org/unfoldingWord/en_twl/sb/v92.zip",
       "content": {
         "primary": {
@@ -425,7 +425,7 @@
       "title": "unfoldingWord® Literal Text",
       "subject": "Aligned Bible",
       "published": "2026-11-18T00:00:59Z",
-      "bytes": 8876211,
+      "bytes": 85440470,
       "url": "https://git.door43.org/unfoldingWord/en_ult/sb/v92.zip",
       "content": {
         "primary": {
@@ -461,7 +461,7 @@
       "title": "unfoldingWord® Simplified Text",
       "subject": "Aligned Bible",
       "published": "2026-11-18T00:01:05Z",
-      "bytes": 10405203,
+      "bytes": 99237677,
       "url": "https://git.door43.org/unfoldingWord/en_ust/sb/v92.zip",
       "content": {
         "primary": {
@@ -497,7 +497,7 @@
       "title": "unfoldingWord® Open Bible Stories",
       "subject": "Open Bible Stories",
       "published": "2023-03-03T22:23:30Z",
-      "bytes": 37838612,
+      "bytes": 15724356,
       "url": "https://git.door43.org/unfoldingWord/en_obs/sb/v9.zip",
       "content": {
         "primary": {
@@ -519,7 +519,12 @@
           "type": "765eaa1ed7f63b8d8bddc36e57b7e0caa176a94014061f509b9bab9b5c5a434e"
         }
       },
-      "built": "images"
+      "built": "images",
+      "reencoded": {
+        "format": "webp",
+        "quality": 50,
+        "effort": 6
+      }
     }
   ]
 }

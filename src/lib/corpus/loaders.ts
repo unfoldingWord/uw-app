@@ -6,6 +6,7 @@ import {
   audioEntries,
   bookKeys,
   imageKeys,
+  imageStemKeys,
   movementKeys,
   storyHelpsKey,
   storyKeys,
@@ -318,6 +319,16 @@ export function images(library: Library, entry: Entry): Promise<ReadonlyMap<stri
     const found = new Map<string, string>();
     for (const [name, key] of imageKeys(reader)) {
       found.set(name, reader.pathOf(key));
+    }
+    return found;
+  });
+}
+
+export function imageStems(library: Library, entry: Entry): Promise<ReadonlyMap<string, string>> {
+  return library.cached(entry, 'image-stems', async (reader) => {
+    const found = new Map<string, string>();
+    for (const [stem, key] of imageStemKeys(reader)) {
+      found.set(stem, reader.pathOf(key));
     }
     return found;
   });

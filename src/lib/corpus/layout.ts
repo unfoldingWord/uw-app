@@ -1,5 +1,6 @@
 import { isTsv, mimeTypes, storyImagesDirectory, type ListedIngredient } from '../burrito/flavors';
 import { bookByCode, books } from '../domain/books';
+import { compareText } from '../order';
 import { academyArticleId, wordsArticleId } from './links';
 import { storyNumberOf } from './stories';
 import type { BurritoReader } from './source';
@@ -131,11 +132,28 @@ export function storyKeys(reader: BurritoReader): ReadonlyMap<number, string> {
   return new Map([...found.entries()].sort(([left], [right]) => left - right));
 }
 
-export function imageKeys(reader: BurritoReader): ReadonlyMap<string, string> {
+export function imageKeys(reader: Pick<BurritoReader, 'ingredients'>): ReadonlyMap<string, string> {
   const found = new Map<string, string>();
   for (const ingredient of reader.ingredients) {
     if (ingredient.entry.mimeType.startsWith('image/') && ingredient.path.startsWith(storyImagesDirectory)) {
       found.set(ingredient.path.slice(storyImagesDirectory.length), ingredient.key);
+    }
+  }
+  return found;
+}
+
+export function pictureStem(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot <= 0 ? name : name.slice(0, dot);
+}
+
+export function imageStemKeys(reader: Pick<BurritoReader, 'ingredients'>): ReadonlyMap<string, string> {
+  const found = new Map<string, string>();
+  const names = [...imageKeys(reader).entries()].sort(([left], [right]) => compareText(left, right));
+  for (const [name, key] of names) {
+    const stem = pictureStem(name);
+    if (!found.has(stem)) {
+      found.set(stem, key);
     }
   }
   return found;

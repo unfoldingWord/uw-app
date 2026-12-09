@@ -16,3 +16,13 @@ export function isPortError(error: unknown): error is PortError {
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+const noSpace = /no space|enospc|disk full|not enough space|out of space/i;
+
+export function ioFailure(error: unknown, detail: string): Error {
+  if (isPortError(error)) {
+    return error;
+  }
+  const message = messageOf(error);
+  return portError(noSpace.test(message) ? 'files.no-space' : 'files.io', `${detail}: ${message}`);
+}

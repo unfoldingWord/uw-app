@@ -3,6 +3,130 @@
 What actually ran, append-only, newest first. Each entry says what was run, what was observed, and what was
 not verified.
 
+## 2026-12-08 First device run of the smaller carried content (decisions 108 and 109), Android emulator in CI
+
+Device CI on 458473f (job 147179672547, Android emulator, x86_64 release build, 85.6 MB; iOS simulator below).
+
+- **Observed working:** the Kotlin Brotli decoder and the WebP Image Pack on a device for the first time. The
+  Licence page listed every English resource as "Came with the app" and none "From the catalog"; Settings showed
+  "Story pictures · 16 MB, shared" and "English · 241 MB".
+- **Flow fault:** `english-ready-offline.yaml` failed both passes at a step added with this change and never run
+  before: after Back from the Licence page it waited for "Theme", which is off screen because Settings is still
+  scrolled to the Licence row. It now waits for "Licence and attribution". The steps after it (Study, the story
+  list, the picture on frame 1) have still never run.
+- **First launch is slower:** "ready offline in English" took 33 and 34 s, against 16 and 18 s on `main` (cbd5a4e)
+  and 12 and 13 s on the build-settings branch (R8). The text was written three times. `Files.adopt` now moves a
+  file already in the cache directory instead of copying it. The time after that change is not yet observed.
+- **One pass of `download-language.yaml` failed** ("Read in Kiswahili" not found) after passing in the first pass:
+  its screenshot shows "0 languages" in the catalog and the story pictures still being placed, 80 s after launch.
+  No app log is kept in CI, so the cause is not observed; a busier first launch delaying the catalog is an
+  inference.
+- **iOS (job 147179672734):** the Swift decoder compiled and ran: Settings showed "Story pictures · 16 MB, shared"
+  and "English · 241 MB", and "ready offline in English" took 28 and 59 s. The same flow failed both passes at
+  `scrollUntilVisible: 'Licence and attribution'` with the row on screen: a Settings row's accessible name is its
+  title and its detail joined, which is the only text iOS gives Maestro, so the flow now matches
+  `'Licence and attribution.*'`. The Licence page and the story picture steps have not run on iOS.
+- **Not verified:** the platform `adopt` change cannot run in Node; the next device CI run is its first.
+
+## 2026-12-08 The carried story pictures are WebP, found by name without the extension (ON-5, LA-3, decision 109), sim, live lock and fetch
+
+Node v22.23.5, 4 cores, sharp 0.35.6 with libwebp 1.6.0 on Linux x64. Nothing ran on a phone, an emulator or EAS.
+No picture was looked at on a phone.
+
+- **Red:** with the fixture bundle's Image Pack re-encoded (one-pixel WebP stand-ins, `sim/pictures.ts`) and the
+  kernel unchanged, `ON-5.the-carried-pictures-are-webp-and-every-frame-finds-its-picture` failed at "frame 2 finds
+  the carried WebP by its name without the extension" (`undefined` where the `.webp` path was expected), and the
+  existing `ON-5.english-ready-offline-on-first-launch` failed at `englishStory?.frames.some((frame) => frame.image
+  !== undefined)`: `sim: 91 scenarios, 89 passed, 2 failed`. `src/lib/corpus/layout.test.ts` failed with
+  `pictureStem is not a function` and `imageStemKeys is not a function`. In `scripts/bundled`, 5 tests failed and
+  `pictures.test.ts` did not load: a version 4 lock still parsed, the image archive pinned no recipe, the carried
+  pack held no `image/webp`, a build with another recipe was not refused.
+- **Green:** `imageFor` looks in a burrito for the cited name, then for a picture whose name matches without its
+  extension, the language's own burrito before the Image Pack. The scenario shows frame 1 from the language's own
+  JPEG, frame 2 from the carried `obs-en-01-02.webp`, every cited frame with a media address, the carried burrito
+  valid as `images` with `flavor.reencoded` naming JPEG, the recipe and the source, a pack built from the catalog
+  on another phone still JPEG and shown, and, after the carried pack is removed and the catalog pack installed,
+  the JPEG pack in its place with the language picture still first. The lock is version 5 and pins `reencoded`
+  for the Image Pack; a changed source picture is drift and refused; a carried pack that claims another recipe,
+  another source digest or another source type is made again; `fetchBundled` refuses a lock whose recipe is not
+  the build's. `pictures.test.ts` encodes a real 640 by 360 JPEG with sharp to a smaller WebP of the same size,
+  the same bytes twice, and decodes the fixture's one-pixel WebP to the colour it was built with.
+- **A fetch that failed, and its cause:** the first cold `npm run bundled:fetch` of this change ended
+  `bundled:fetch: FAIL, fetch failed` after `en_tn.br` was written. The previous entry's fetch downloaded and
+  compressed four archives at once; Brotli runs on libuv's four threads, which DNS lookups also need, so a
+  download that started while four compressions ran could not connect. The 111.5 s run in the previous entry
+  passed with that hazard in it. `fetchBundled` now downloads, verifies and re-encodes everything first, one
+  archive at a time as it did before 2026-12-08, and only then compresses them together; a failed download now
+  names its address. Not reproduced a second time on purpose; the cause is an inference from the code and the
+  one failure.
+- **Live:** `npm run bundled:lock` (44.5 s, re-encoding once to measure): the diff to the version 4 lock is the
+  version, the Image Pack's `bytes` (49,299,875 to 15,724,356) and its `reencoded` recipe; 261.3 MB on the phone.
+  `npm run bundled:fetch`, nothing cached: 14 made in 111.9 s (30.7 s before both changes), 32,138,736 bytes
+  carried where 73,578,108 were: the 13 text archives 17,121,001 (the same bytes per file as the previous entry's
+  run), `obs_images.br` 15,017,735 where `obs_images.zip` was 37,838,612. With the text present and only the
+  pictures to make (before the reordering above): 61.0 s. The 598 WebP pictures are 15,521,972 bytes, 31.6 percent of the JPEG bytes
+  (49,099,580), all 640 by 360 like their sources; PSNR against the decoded JPEG is 32.3 dB on average and
+  28.0 dB at the lowest (`obs-en-16-18`), which looked a little softer in the fine line work beside its JPEG on
+  a desktop and otherwise the same.
+- **Verify:** `npm run verify` online, from a copy outside `/home/user/uw-app`, exit 0: 1005 tests in 106 files,
+  knip, the checks, `sim: 91 scenarios, 91 passed, 0 failed`, trace 52 Must 0 unproven, contract 22 fixtures and
+  every live release ok but the known `en_obs-tf` gap, `bundle` Android and iOS pass with 14 stand-in archives.
+  `npm run bundle` with the 14 fetched files: Android and iOS pass, 14 carried archives each.
+- **Not verified:** WebP pictures drawn by React Native's `Image` on Android or iOS; how quality 50 looks on a
+  phone screen; the APK size (73.6 MB less 32.1 MB suggests about 41 MB smaller than 147.2 MB; no build made
+  it); sharp installing and encoding on macOS or on EAS; that libwebp on another machine gives the same bytes
+  (the lock does not need it to). `device/flows/english-ready-offline.yaml` gained story steps (open story 1,
+  assert neither picture notice shows, screenshot) that Maestro has not run, in a flow tagged `optional`. No
+  scenario calls `update` on the Image Pack: the fixtures hold one `en_obs` release.
+
+## 2026-12-08 The carried text is one Brotli stream over a stored zip (ON-5, decision 108), sim, live lock and fetch, desktop JVM
+
+Node v22.23.5, 4 cores. Nothing ran on a phone, an emulator or EAS. The Swift was not compiled anywhere. The
+Kotlin was compiled and run on a desktop JVM, not on Android.
+
+- **Red:** `scripts/bundled/carry.test.ts` failed to load before `carry.ts` existed (`Cannot find module './carry'`).
+  With `carry.ts` present and the old `fetch.ts`, `lock.ts` and `bundle/carried.ts`, 8 of 38 tests in
+  `scripts/bundled` failed: fetch wrote `.zip` files where the test reads `.br` (`expected [ 'obs_images.zip', ...]
+  to deeply equal [...]`), the platform module imported `.zip`, a version 3 lock still parsed, stand-ins were named
+  `.zip`, and the export count read `zip` (`expected 1 to be 2`). `src/platform/carried.test.ts` failed to load
+  before `carried.ts` existed.
+- **Green:** `scripts/bundled/carry.ts` writes a burrito as a stored zip (sorted entries, one timestamp, the recipe
+  in the zip comment), compresses it with Brotli quality 10 window 24 and opens it again under a byte limit.
+  `fetchBundled` verifies the source, carries it, reads the carried file back and verifies that too; the same
+  bytes come out on a second directory; a carried file cut in half, damaged in the middle, compressed from a zip
+  of another recipe or not Brotli at all is made again and the rest are kept. The lock is version 4 and records the
+  size of the zip the phone adopts. `src/platform/carried.ts` (7 tests, fake device) decodes one archive at a time,
+  asks for the asset again when its cached copy is gone, removes what it wrote on failure and maps a file that
+  does not decompress to `files.io` and a full phone to `files.no-space`.
+  `ON-5.a-carried-text-that-does-not-decompress-is-placed-on-the-next-start` passed on its first run and was never
+  red: the kernel already retried a coded open failure, and the scenario pins the code the adapter now gives.
+- **Measured, quality:** all 14 archives compressing at once, quality 11: 16.43 MB for the 13 text archives in
+  290.6 s (`en_ust` 288 s, `en_ult` 252 s). Quality 10: 17.15 MB in 88.2 s (`en_ust` 79 s). `BROTLI_MODE_TEXT`
+  gave the same bytes as the default mode at quality 10. Quality 10 chosen; the bound was three extra minutes.
+- **Live:** `npm run bundled:lock` pinned the same content as the version 3 lock (the diff is the version, the date
+  and each `bytes`): 294.8 MB on the phone. `npm run bundled:fetch` before this change: 73.6 MB in 30.7 s. After,
+  with nothing cached: 49.74 MB carried in 111.5 s (text 17.12 MB: `en_ult` 8.88 to 3.50, `en_ust` 10.41 to 4.43,
+  `en_tn` 8.77 to 5.12, `en_tw` 2.44 to 1.28, `en_twl` 2.44 to 1.28; the JPEG Image Pack 37.84 to 32.62, which the
+  next entry replaces). Run again with the files present: 14 kept, none made, 13.0 s.
+- **Android decoder on a desktop JVM:** `BrotliFile.kt` and `UwArchiveModule.kt` compiled with the Kotlin 2.0.21
+  compiler against `org.brotli:dec:0.1.2` and hand-written stand-ins for `android.net.Uri` and the Expo module
+  DSL. `decompressBrotli` decoded all 14 experimental quality 10 files to the sha256 Node's decoder gives
+  (`en_ust`, 99 MB, in about 0.3 s) with `-Xmx32m`, and refused a file cut in half (`Invalid backward
+  reference`), one byte short (`Corrupted padding bits`), damaged, empty, not Brotli, and over its limit. Through
+  the stand-in DSL, `decompress` then `extract` unpacked 1021 files from `en_tw`, and a refused file left nothing
+  behind. The stand-ins prove the Kotlin and the decoder, not the real Expo binding.
+- **Verify:** `npm run verify` online, from a copy outside `/home/user/uw-app`, exit 0: 993 tests in 104 files,
+  knip, the checks, `sim: 90 scenarios, 90 passed, 0 failed`, trace 52 Must 0 unproven, contract 22 fixtures and
+  every live release ok but the known `en_obs-tf` gap, `bundle` Android and iOS pass with 14 stand-in `.br`
+  archives. `npm run bundle` with the 14 fetched files in `content/bundled`: Android and iOS pass, 14 carried
+  archives each.
+- **Not verified:** the Swift `decompress` (the Compression framework's Brotli decoder with window 24) on any
+  Apple device or compiler; the Kotlin inside a real Expo module on Android, and its memory on a low-end phone;
+  the Gradle resolution of `org.brotli:dec:0.1.2` in the app build; that Metro's `.br` assets reach `res/raw` and
+  the iOS bundle and that `expo-asset` opens them; the APK size; first-launch time now that the phone writes the
+  text three times. `device/flows/english-ready-offline.yaml` gained Licence page steps that were never run by
+  Maestro. That flow is tagged `optional`, so a decoder that fails on a device will not fail the device job; read
+  its result.
 ## 2026-12-08 The Arabic flow names Settings rows the way iOS reads them, not yet run
 
 Nothing ran. On every iOS run since the flow was added, `device/flows/rtl.yaml` failed both passes at
